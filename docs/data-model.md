@@ -1,0 +1,91 @@
+# Data model
+
+The model has three layers, and series sit across them:
+
+1. **Bibliographic**: what was published (work, edition, contributor).
+2. **Holdings**: what I own (copy, image).
+3. **Provenance**: where each value came from (source record, field provenance, ISBN capture).
+
+The draft schema is in [`schema/schema.sql`](../schema/schema.sql).
+
+```mermaid
+erDiagram
+    WORK ||--o{ EDITION : "is published as"
+    WORK ||--o{ WORK_CONTRIBUTOR : ""
+    CONTRIBUTOR ||--o{ WORK_CONTRIBUTOR : ""
+    EDITION ||--o{ EDITION_CONTRIBUTOR : ""
+    CONTRIBUTOR ||--o{ EDITION_CONTRIBUTOR : ""
+    EDITION ||--o{ COPY : "is held as"
+    COPY ||--o{ IMAGE : "is shown in"
+    COPY ||--o| ISBN_CAPTURE : "got its ISBN by"
+    SERIES ||--o{ SERIES_ENTRY : "contains"
+    SERIES_ENTRY }o--o| WORK : "narrative series"
+    SERIES_ENTRY }o--o| EDITION : "publisher series"
+    SERIES ||--o{ SERIES : "parent of"
+    SOURCE_RECORD ||--o{ FIELD_PROVENANCE : "supplies"
+```
+
+## Entities
+
+### Work
+The abstract book, across languages and editions.
+*The Angel's Game* and *El juego del ángel* are one work.
+Authors attach here.
+
+### Edition
+One published form of a work. It usually has its own ISBN.
+Translators, editors and introduction writers attach here, because they differ between editions.
+`isbn13` is unique but may be NULL. Books with no ISBN still get an edition, created by hand.
+
+### Copy
+**The main record.** A physical book on my shelf.
+It holds everything that is mine alone: condition, signed, where and when I bought it, price, location and status.
+`copy_code` (for example `B000123`) is a stable, human-readable id.
+It names the photo folder, and it could go on a small label inside the book.
+Two copies of the same edition are two rows.
+
+### Image
+A photo of a copy. Front, back and spine appear at most once each. Extras use `other`.
+`sha256` catches duplicate imports and files that change without notice.
+
+### Series and series entry
+There are two kinds of series, because they attach at different levels:
+
+| Kind | Example | Attaches to | Why |
+|---|---|---|---|
+| `narrative` | Malazan Book of the Fallen | **work** | The story order holds for every edition. |
+| `publisher` | SF Masterworks | **edition** | Only that publisher's edition belongs. |
+
+- `position_label` keeps the number as printed ("5", "II", "0.5").
+- `sort_key` gives a number to sort by.
+- `parent_id` allows sub-series, for example the numbered and unnumbered runs of SF Masterworks.
+- One title can be in several series.
+
+### Source record
+Every lookup response, stored raw, including "not found" results.
+Manual entries also get a record, with `source = 'manual'`. Every value then has a traceable origin.
+
+### Field provenance
+For each field of a work, edition or contributor: which source record supplied the current value, and by which rule.
+
+Proposed rules, in order:
+
+1. `manual_override`: a value I typed always wins.
+2. `first_source`: otherwise, use the first source in the chain that has the field.
+3. Disagreements are not resolved silently. The quality report lists them.
+
+### ISBN capture
+How the ISBN for a copy was obtained: decoded from a barcode (with the image), typed by hand, or none.
+`raw_value` keeps exactly what was read, before it was cleaned up.
+
+## Design notes
+
+- **Why not key everything on ISBN?**
+  ISBNs are missing on old books and sometimes reused or misprinted.
+  And I may own two copies of one edition.
+- **Why store raw JSON in SQLite?**
+  It keeps the catalogue in one file and allows re-parsing later without new API calls.
+  If the database grows too large, raw responses can move to `cache/` with a path stored instead.
+- **Dates** are ISO 8601 text, and may be partial (`2021`, `2021-04`).
+- **Languages** use ISO 639-3 codes; **currencies** use ISO 4217.
+- **Timestamps** (`updated_at`) will be maintained by the app, not by triggers, to keep the schema simple.

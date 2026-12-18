@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Local data – never commit the catalogue, photos or API keys
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+data/
+inbox/
+images/
+cache/
+.env
+config.local.toml
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
