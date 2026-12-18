@@ -1,7 +1,7 @@
 [project]
 name = "shelfmark"
 version = "0.1.0"
-description = "Add your description here"
+description = "A personal catalogue of physical books"
 readme = "README.md"
 authors = [
     { name = "J", email = "joaogregorio1293@gmail.com" }
@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.scripts]
-shelfmark = "shelfmark:main"
+shelfmark = "shelfmark.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]

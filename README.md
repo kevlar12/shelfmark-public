@@ -34,7 +34,7 @@ Everything goes into one SQLite file, with the photos next to it.
 | [docs/concept.md](docs/concept.md) | Goals, scope, workflow, architecture, roadmap |
 | [docs/data-model.md](docs/data-model.md) | Entities, relationships, provenance |
 | [docs/decisions.md](docs/decisions.md) | Decisions made so far, and open questions |
-| [schema/schema.sql](schema/schema.sql) | Draft SQLite schema |
+| [src/shelfmark/migrations/0001_initial.sql](src/shelfmark/migrations/0001_initial.sql) | Draft SQLite schema |
 
 ## Licence
 
