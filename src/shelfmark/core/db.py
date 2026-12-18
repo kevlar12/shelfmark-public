@@ -44,13 +44,25 @@ def schema_version(conn: sqlite3.Connection) -> int:
 
 
 def migrate(conn: sqlite3.Connection) -> list[str]:
-    """Apply any migrations newer than the database. Return the names applied."""
+    """Apply any migrations newer than the database. Return the names applied.
+
+    Foreign keys are switched off while migrations run, as SQLite recommends,
+    because changing a table's constraints means rebuilding the table.
+    They are checked again before switching them back on.
+    """
     current = schema_version(conn)
     applied = []
-    for version, name, sql in available_migrations():
-        if version <= current:
-            continue
-        # executescript commits any open transaction first, so wrap each file in its own.
-        conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {version};\nCOMMIT;")
-        applied.append(name)
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        for version, name, sql in available_migrations():
+            if version <= current:
+                continue
+            # executescript commits any open transaction first, so wrap each file in its own.
+            conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {version};\nCOMMIT;")
+            problems = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if problems:
+                raise RuntimeError(f"{name} left broken references: {problems[:5]}")
+            applied.append(name)
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
     return applied

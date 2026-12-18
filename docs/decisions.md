@@ -71,14 +71,20 @@ Flask with server-rendered HTML, served by `waitress`, in the shelfmark Docker p
 Reached from the phone or desktop over Tailscale. Closes Q1.
 *Why:* lightweight, no front-end build, works in a phone browser with its camera.
 
+### D14 – Photo handling (2026-12-18)
+Uploaded photos are turned upright, stripped of all EXIF data (including any GPS location),
+shrunk to at most 2000 px on the longest side, and saved as JPEG (quality 88), with a 400 px thumbnail.
+The capture time is read from EXIF before it is removed, and kept in the database.
+*Why:* readable covers at a modest size; no location data in the catalogue. Closes Q4.
+
+### D15 – Copy codes (2026-12-18)
+Copies get sequential codes: `B000001`, `B000002`, … They name each copy's photo folder.
+*Why:* short, stable and sortable. Printed labels remain an open idea (Q3).
+
 ## Open questions
 
-### Q3 – Copy code format
-`B000123` (sequential), or something else? Should I print labels for inside the books?
-
-### Q4 – Image handling
-Keep full-size originals only, or also make resized copies for the web page?
-Phone photos can contain GPS location in their EXIF: strip it on save?
+### Q3 – Labels
+Print a small label with the copy code for inside each book?
 
 ### Q6 – Raw JSON in the database or on disk
 Start in the database. Revisit if the file grows too large.

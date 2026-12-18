@@ -6,7 +6,7 @@ The model has three layers, and series sit across them:
 2. **Holdings**: what I own (copy, image).
 3. **Provenance**: where each value came from (source record, field provenance, ISBN capture).
 
-The draft schema is in [`src/shelfmark/migrations/0001_initial.sql`](../src/shelfmark/migrations/0001_initial.sql).
+The schema is built by the numbered migrations in [`src/shelfmark/migrations/`](../src/shelfmark/migrations/).
 
 ```mermaid
 erDiagram
@@ -36,6 +36,7 @@ Authors attach here.
 One published form of a work. It usually has its own ISBN.
 Translators, editors and introduction writers attach here, because they differ between editions.
 `isbn13` is unique but may be NULL. Books with no ISBN still get an edition, created by hand.
+`edition_statement` and `printing` record what the imprint page says (for example "First edition", "5th printing").
 
 ### Copy
 **The main record.** A physical book on my shelf.
@@ -45,7 +46,8 @@ It names the photo folder, and it could go on a small label inside the book.
 Two copies of the same edition are two rows.
 
 ### Image
-A photo of a copy. Front, back and spine appear at most once each. Extras use `other`.
+A photo of a copy: `front`, `back`, `spine`, `imprint` or `barcode`, at most one of each. Extras use `other`.
+Photos are stored upright, as JPEG, at most 2000 px, with all EXIF removed (decision D14).
 `sha256` catches duplicate imports and files that change without notice.
 
 ### Series and series entry
