@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_slot.html" import photo_slot %}
 {% block title %}{{ "Edit" if editing else "Review" }} · shelfmark{% endblock %}
 {% block content %}
 <h1>{{ "Edit " ~ editing if editing else "Check and complete" }}</h1>
@@ -26,11 +27,7 @@
   </div>
   {% if editing %}
     <p class="muted">To replace a photo, choose a new one. Empty slots keep the current photo.</p>
-    <div class="row">
-    {% for view in views %}
-      <div><label for="{{ view }}">{{ view|view_label }}</label><input type="file" id="{{ view }}" name="{{ view }}" accept="image/*"></div>
-    {% endfor %}
-    </div>
+    {% for view in views %}{{ photo_slot(view) }}{% endfor %}
   {% endif %}
 
   <h2>Book</h2>
@@ -106,4 +103,5 @@
   <datalist id="locations">{% for s in hints.locations %}<option value="{{ s }}">{% endfor %}</datalist>
   <datalist id="publishers">{% for s in hints.publishers %}<option value="{{ s }}">{% endfor %}</datalist>
 </form>
+{% include "_pick.js.html" %}
 {% endblock %}

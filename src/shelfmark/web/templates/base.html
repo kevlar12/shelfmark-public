@@ -35,6 +35,12 @@
     dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; }
     dt { color: var(--muted); }
     dd { margin: 0; }
+    .slot { margin-top: .9rem; }
+    .slot .label { font-size: .85rem; color: var(--muted); }
+    .pick { display: flex; gap: .5rem; margin-top: .3rem; }
+    .pick label { margin: 0; flex: 1; text-align: center; padding: .55rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); cursor: pointer; }
+    .pick label.chosen { border-color: var(--accent); background: #eef4fa; }
+    .pick input { display: none; }
   </style>
 </head>
 <body>

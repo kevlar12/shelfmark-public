@@ -1,0 +1,9 @@
+{% macro photo_slot(view, required=False) %}
+  <div class="slot">
+    <div class="label">{{ view|view_label }}{% if required %} *{% endif %} <span class="chosen-name" id="{{ view }}-name"></span></div>
+    <div class="pick">
+      <label>Camera<input type="file" name="{{ view }}" accept="image/*" capture="environment"></label>
+      <label>Gallery / file<input type="file" name="{{ view }}_file" accept="image/*"></label>
+    </div>
+  </div>
+{% endmacro %}

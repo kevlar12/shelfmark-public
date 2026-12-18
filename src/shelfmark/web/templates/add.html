@@ -1,16 +1,15 @@
 {% extends "base.html" %}
+{% from "_slot.html" import photo_slot %}
 {% block title %}Add a book · shelfmark{% endblock %}
 {% block content %}
 <h1>Add a book</h1>
 <p class="muted">Take or choose a photo for each slot. Front and back are needed; the rest help.
 A close-up of the barcode is the most reliable way to get the ISBN.</p>
 <form method="post" enctype="multipart/form-data">
-  {% for view in views %}
-    <label for="{{ view }}">{{ view|view_label }}{% if view in required %} *{% endif %}</label>
-    <input type="file" id="{{ view }}" name="{{ view }}" accept="image/*" {% if view in required %}required{% endif %}>
-  {% endfor %}
+  {% for view in views %}{{ photo_slot(view, view in required) }}{% endfor %}
   <label for="isbn">ISBN (optional, if there is no barcode photo)</label>
   <input type="text" id="isbn" name="isbn" inputmode="numeric" autocomplete="off">
   <div class="actions"><button type="submit">Continue</button></div>
 </form>
+{% include "_pick.js.html" %}
 {% endblock %}
