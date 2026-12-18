@@ -83,10 +83,12 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
             c.close()
 
     def suggestions() -> dict:
-        """Existing values, offered as autocomplete in the form."""
+        """Existing values, offered as suggestions in the form (see _suggest.js.html)."""
         q = lambda sql: [r[0] for r in conn().execute(sql) if r[0]]
         return {
-            "series": q("SELECT DISTINCT name FROM series ORDER BY name"),
+            # Series carry their kind, so picking one can fill in the kind as well.
+            "series": [{"name": r[0], "kind": r[1]} for r in
+                       conn().execute("SELECT name, kind FROM series ORDER BY name")],
             "locations": q("SELECT DISTINCT location FROM copy ORDER BY location"),
             "publishers": q("SELECT DISTINCT publisher FROM edition ORDER BY publisher"),
             "people": q("SELECT DISTINCT name FROM contributor ORDER BY name"),

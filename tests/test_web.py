@@ -140,3 +140,11 @@ def test_add_page_offers_camera_and_gallery(client):
     page = client.get("/add").get_data(as_text=True)
     assert 'name="front" accept="image/*" capture="environment"' in page
     assert 'name="front_file" accept="image/*"' in page
+
+
+def test_existing_series_are_offered_with_their_kind(client):
+    page = start(client, isbn=ISBN).get_data(as_text=True)
+    save(client, page, series_name="SF Masterworks", series_kind="publisher")
+    page = start(client).get_data(as_text=True)
+    assert 'data-suggest="series"' in page
+    assert '"name": "SF Masterworks"' in page and '"kind": "publisher"' in page

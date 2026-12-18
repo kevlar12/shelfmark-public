@@ -1,0 +1,63 @@
+<script>
+  // Suggestions from values already in the catalogue, for inputs with data-suggest="<list>".
+  // Our own small list instead of <datalist>, which some phone browsers do not show.
+  (function () {
+    var hints = JSON.parse(document.getElementById('hints').textContent);
+    var KIND_LABEL = { narrative: 'story series', publisher: 'publisher series' };
+
+    document.querySelectorAll('input[data-suggest]').forEach(function (input) {
+      var listName = input.dataset.suggest;
+      var wrap = document.createElement('div');
+      wrap.className = 'suggest-wrap';
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      var box = document.createElement('div');
+      box.className = 'suggest';
+      box.hidden = true;
+      wrap.appendChild(box);
+
+      function items() {
+        return (hints[listName] || []).map(function (h) {
+          return typeof h === 'string' ? { name: h } : h;
+        });
+      }
+
+      function choose(item) {
+        input.value = item.name;
+        box.hidden = true;
+        if (item.kind) {                       // a series: set its kind as well
+          var kind = document.getElementById('series_kind');
+          if (kind) kind.value = item.kind;
+        }
+      }
+
+      function show() {
+        var typed = input.value.trim().toLowerCase();
+        var matches = items().filter(function (item) {
+          var name = item.name.toLowerCase();
+          return name.indexOf(typed) !== -1 && name !== typed;
+        }).slice(0, 8);
+        box.innerHTML = '';
+        matches.forEach(function (item) {
+          var row = document.createElement('div');
+          row.textContent = item.name;
+          if (item.kind) {
+            var k = document.createElement('span');
+            k.className = 'kind';
+            k.textContent = KIND_LABEL[item.kind] || item.kind;
+            row.appendChild(k);
+          }
+          // mousedown fires before the input loses focus, so the tap is not lost.
+          row.addEventListener('mousedown', function (e) { e.preventDefault(); choose(item); });
+          box.appendChild(row);
+        });
+        box.hidden = matches.length === 0;
+      }
+
+      input.addEventListener('input', show);
+      input.addEventListener('focus', show);
+      input.addEventListener('blur', function () { box.hidden = true; });
+      input.addEventListener('keydown', function (e) { if (e.key === 'Escape') box.hidden = true; });
+    });
+  })();
+</script>
