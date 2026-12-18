@@ -61,12 +61,20 @@ def classify_ean13(code: str) -> tuple[str, str]:
 
 
 def describe_addon(addon: str) -> str:
-    """Explain a 2- or 5-digit add-on printed to the right of the main barcode."""
+    """Explain a 2- or 5-digit add-on printed to the right of the main barcode.
+
+    Checked against real covers: 01299 = UK £12.99; 90250 = UK £2.50 on an older UK paperback.
+    """
     if len(addon) == 5:
+        price = int(addon[1:]) / 100
         if addon == "90000":
             return "add-on 90000 (no suggested price)"
+        if addon[0] == "0":
+            return f"add-on {addon} (UK price £{price:.2f})"
         if addon[0] == "5":
-            return f"add-on {addon} (US price ${int(addon[1:]) / 100:.2f})"
+            return f"add-on {addon} (US price ${price:.2f})"
         if addon[0] == "6":
-            return f"add-on {addon} (Canadian price ${int(addon[1:]) / 100:.2f})"
+            return f"add-on {addon} (Canadian price ${price:.2f})"
+        if addon[0] == "9":
+            return f"add-on {addon} (price {price:.2f}; on older UK books, £{price:.2f})"
     return f"add-on {addon}"

@@ -5,7 +5,7 @@
 #
 # 1. Checks the target is a mounted drive (not an empty folder on the system disk).
 # 2. Makes a safe snapshot of the database with SQLite's backup API, and checks it.
-# 3. Copies images/, snapshots/, cache/ and inbox/ to <DRIVE>/shelfmark-backup/ with rsync.
+# 3. Copies images/, snapshots/ and cache/ to <DRIVE>/shelfmark-backup/ with rsync.
 #
 # Nothing is ever deleted on the drive.
 # Needs only python3 and rsync on the host. It does not use the Docker image.
@@ -53,7 +53,7 @@ PY
 echo "Snapshot: $SNAP (integrity ok)"
 
 # 3. Copy to the drive. No --delete: the drive only ever gains files.
-for sub in images snapshots cache inbox; do
+for sub in images snapshots cache; do
     if [[ -d "$DATA_DIR/$sub" ]]; then
         rsync -a --human-readable --info=stats1 "$DATA_DIR/$sub/" "$TARGET/$sub/"
     fi

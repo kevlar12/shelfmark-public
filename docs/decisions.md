@@ -53,29 +53,36 @@ The schema ships inside the package as numbered migrations (`src/shelfmark/migra
 The applied version is kept in SQLite's `user_version`.
 *Why:* `shelfmark init` can create or upgrade any database, on the host or in Docker, with no extra files.
 
+### D11 – Entry-first web form, one book at a time (2026-12-18)
+Books are added one at a time in a web form. Photos are attached to the book as it is entered.
+This replaces the batch workflow of D1 and D8 (photos in an inbox, then a scan).
+*Why:* no need to work out which photos belong together. Every field can be filled by hand,
+so automation only has to help, never to succeed. The time goes into cataloguing, not the tool.
+Closes Q2 (grouping photos into books).
+
+### D12 – Barcode close-up instead of image analysis (2026-12-18)
+An optional close-up photo of the barcode is the source for reading the ISBN.
+The batch scanner, barcode finder, blur measure and grouping check are removed.
+*Why:* in the pilot, full back-cover photos gave 7 of 12 ISBNs. Detecting blur was unreliable
+(false alarms on 8 of 13 fronts). A close-up is reliable and needs no extra code.
+
+### D13 – Flask web page over Tailscale (2026-12-18)
+Flask with server-rendered HTML, served by `waitress`, in the shelfmark Docker project.
+Reached from the phone or desktop over Tailscale. Closes Q1.
+*Why:* lightweight, no front-end build, works in a phone browser with its camera.
+
 ## Open questions
-
-### Q1 – Browsing and editing interface
-- **A.** CLI + Datasette: lean, read-mostly browsing; edits through the CLI.
-- **B.** Custom web app (for example FastAPI) in Docker on the home server.
-- **C.** Start with A, move to B if needed.
-
-Decide at M7, after real use of the CLI.
-
-### Q2 – Grouping photos into books
-Default proposal: capture-time order in front/back/spine triplets, checked by the barcode in the back photo.
-Alternative: one sub-folder per book.
-Test both during the M2 pilot.
 
 ### Q3 – Copy code format
 `B000123` (sequential), or something else? Should I print labels for inside the books?
 
 ### Q4 – Image handling
-Keep full-size originals only, or also make resized copies and thumbnails? Strip EXIF location data?
+Keep full-size originals only, or also make resized copies for the web page?
+Phone photos can contain GPS location in their EXIF: strip it on save?
 
 ### Q6 – Raw JSON in the database or on disk
 Start in the database. Revisit if the file grows too large.
 
 ### Q8 – Backup details
 How many dated database snapshots to keep on the USB drive?
-Should deleted photos also be deleted on the drive? The draft script never deletes on the drive.
+Should deleted photos also be deleted on the drive? The script never deletes on the drive.

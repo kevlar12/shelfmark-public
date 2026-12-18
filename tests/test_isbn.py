@@ -47,5 +47,11 @@ def test_classify_ean13(code, kind):
 
 
 def test_describe_addon():
-    assert "12.99" in isbn.describe_addon("51299")
+    assert "US price $12.99" in isbn.describe_addon("51299")
     assert "no suggested price" in isbn.describe_addon("90000")
+
+
+def test_describe_addon_uk():
+    # From real covers: Tolkien (UK £12.99) and an older UK paperback (U.K. £2.50)
+    assert "UK price £12.99" in isbn.describe_addon("01299")
+    assert "£2.50" in isbn.describe_addon("90250")
