@@ -6,7 +6,7 @@ The model has three layers, and series sit across them:
 2. **Holdings**: what I own (copy, image).
 3. **Provenance**: where each value came from (source record, field provenance, ISBN capture).
 
-The draft schema is in [`schema/schema.sql`](../schema/schema.sql).
+The draft schema is in [`src/shelfmark/migrations/0001_initial.sql`](../src/shelfmark/migrations/0001_initial.sql).
 
 ```mermaid
 erDiagram
