@@ -81,6 +81,12 @@ The capture time is read from EXIF before it is removed, and kept in the databas
 Copies get sequential codes: `B000001`, `B000002`, … They name each copy's photo folder.
 *Why:* short, stable and sortable. Printed labels remain an open idea (Q3).
 
+### D16 – Web service: port 8095, no login (2026-12-18)
+The web page runs as the `web` service in Docker, on port 8095 (8085 is used by Komf), restarted automatically.
+There is no login. It listens on all addresses by default; setting `SHELFMARK_BIND` to the server's
+Tailscale address limits it to Tailscale.
+*Why:* a personal tool on a home network and a private tailnet. A login can be added later if that changes.
+
 ## Open questions
 
 ### Q3 – Labels

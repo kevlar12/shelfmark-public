@@ -8,7 +8,7 @@ If there is an ISBN, the details are looked up in open sources and pre-filled.
 I check the form, fill in the rest, and save.
 Everything goes into one SQLite file, with the photos next to it.
 
-> **Status:** rebuilding around the web form (see the roadmap in `docs/concept.md`).
+> **Status:** in use. See the roadmap in `docs/concept.md` for what comes next.
 
 ## Core ideas
 
@@ -33,17 +33,27 @@ Everything goes into one SQLite file, with the photos next to it.
 On the home server, in Docker:
 
 ```sh
-cp .env.example .env        # set DATA_DIR, UID, GID
-docker compose build shelfmark
-docker compose run --rm shelfmark init
-docker compose run --rm shelfmark info
+cp .env.example .env              # set DATA_DIR, UID, GID (and optionally a Google Books key)
+docker compose build
+docker compose up -d web          # the web page, on port 8095, restarts with the server
 ```
 
-During development, directly on the host:
+Then open `http://<server>:8095` on the phone or desktop, over Tailscale.
+
+One-off commands:
 
 ```sh
-uv run shelfmark init
+docker compose run --rm shelfmark info
+docker compose run --rm shelfmark lookup 9780356521633
+```
+
+After `git pull`: `docker compose build && docker compose up -d web`.
+
+During development, directly on the host (stop the container first, or use another port):
+
+```sh
 uv run pytest
+uv run shelfmark serve --host 0.0.0.0
 ```
 
 Backup, after a cataloguing session:
