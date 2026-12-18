@@ -70,7 +70,12 @@ Stack: Python 3.12 with `uv`; SQLite; Flask, served by `waitress`; Pillow and `z
 ### Deployment
 
 A standalone Docker Compose project on the home server. It shares nothing with other services there.
-The web page is reached over Tailscale. Updates: `git pull && docker compose build`.
+
+- `web` – the web page, on port 8095, restarted automatically with the server.
+- `shelfmark` – one-off commands (`init`, `info`, `lookup`), run with `docker compose run --rm`.
+
+The web page is reached over Tailscale. There is no login (decision D16).
+Updates: `git pull && docker compose build && docker compose up -d web`.
 
 ### Data location
 
@@ -94,11 +99,11 @@ Nothing is ever deleted on the drive.
 
 | Step | Outcome |
 |---|---|
-| 1 Cleanup | Scanner machinery removed; docs match the new plan. |
-| 2 Data layer | Barcode photo type; save and load a book. |
-| 3 Lookup | Open Library, then Google Books; raw responses kept. |
-| 4 Web form | Add, list, view and edit books. |
-| 5 Run | Web service in Docker; first real books catalogued. |
+| 1 Cleanup ✓ | Scanner machinery removed; docs match the new plan. |
+| 2 Data layer ✓ | Barcode photo type; save and load a book. |
+| 3 Lookup ✓ | Open Library, then Google Books; raw responses kept. |
+| 4 Web form ✓ | Add, list, view and edit books. |
+| 5 Run ✓ | Web service in Docker; first real books catalogued. |
 | Later | Series pages, search, data-quality report, export. |
 
 ## 7. Lessons from the barcode pilot

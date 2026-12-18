@@ -1,31 +1,41 @@
 # shelfmark — standalone Compose project. Shares nothing with other services.
 #
-# One-off commands (interactive):
-#   docker compose run --rm shelfmark init
-#   docker compose run --rm shelfmark info
+#   docker compose up -d web                    start the web page (and keep it running)
+#   docker compose logs -f web                  see what it is doing
+#   docker compose run --rm shelfmark info      one-off commands: init, info, lookup <ISBN>
+#
+# After 'git pull':  docker compose build && docker compose up -d web
 
 name: shelfmark
 
+x-common: &common
+  build: .
+  image: shelfmark:local
+  user: "${UID:?set UID in .env}:${GID:?set GID in .env}"
+  environment:
+    SHELFMARK_DATA_DIR: /data
+    GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+    SHELFMARK_CONTACT: ${SHELFMARK_CONTACT:-}
+  volumes:
+    - ${DATA_DIR:?set DATA_DIR in .env}:/data
+
 services:
+  web:
+    <<: *common
+    command: ["serve", "--host", "0.0.0.0", "--port", "8095"]
+    ports:
+      # Which address to listen on: 0.0.0.0 = home network and Tailscale;
+      # your server's Tailscale address (100.x.y.z) = Tailscale only.
+      - "${SHELFMARK_BIND:-0.0.0.0}:${SHELFMARK_PORT:-8095}:8095"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8095/', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
   shelfmark:
-    build: .
-    image: shelfmark:local
-    user: "${UID:?set UID in .env}:${GID:?set GID in .env}"
-    environment:
-      SHELFMARK_DATA_DIR: /data
-    volumes:
-      - ${DATA_DIR:?set DATA_DIR in .env}:/data
+    <<: *common
     stdin_open: true
     tty: true
     profiles: ["cli"]          # not started by 'docker compose up'; use 'run'
-
-  # Browsing service — added once Q1 is decided. Example for option A:
-  # browse:
-  #   image: shelfmark:local
-  #   user: "${UID}:${GID}"
-  #   entrypoint: ["datasette", "/data/shelfmark.db", "-h", "0.0.0.0", "-p", "8001"]
-  #   volumes:
-  #     - ${DATA_DIR}:/data:ro
-  #   ports:
-  #     - "8001:8001"
-  #   restart: unless-stopped
