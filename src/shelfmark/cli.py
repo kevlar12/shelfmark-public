@@ -53,3 +53,32 @@ def info(data_dir: DataDirOption = None) -> None:
         for table in COUNTED_TABLES:
             count = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
             typer.echo(f"  {table:<14}{count}")
+
+
+@app.command("lookup")
+def lookup_cmd(
+    isbn: Annotated[str, typer.Argument(help="ISBN-13 or ISBN-10; hyphens are fine.")],
+    data_dir: DataDirOption = None,
+    refresh: Annotated[bool, typer.Option("--refresh", help="Ask the services again, ignoring the cache.")] = False,
+) -> None:
+    """Look up an ISBN in Open Library and Google Books, and show what would pre-fill the form."""
+    from shelfmark.core import isbn as isbn_tools
+    from shelfmark.core.lookup import lookup
+
+    code = isbn_tools.normalise(isbn)
+    if isbn_tools.is_valid_isbn10(code):
+        code = isbn_tools.isbn10_to_13(code)
+    if not isbn_tools.is_valid_isbn13(code):
+        typer.echo(f"Not a valid ISBN: {isbn}")
+        raise typer.Exit(1)
+
+    paths = get_paths(data_dir)
+    with db.connect(paths.db) as conn:
+        result = lookup(conn, code, refresh=refresh)
+        names = dict(conn.execute("SELECT record_id, source FROM source_record").fetchall())
+    typer.echo(f"ISBN {code} — found in: {', '.join(result.found_in) or 'nowhere'}")
+    for name, value in result.values.items():
+        shown = ", ".join(value) if isinstance(value, list) else value
+        typer.echo(f"  {name:<17}{shown}   [{names[result.sources[name]]}]")
+    for error in result.errors:
+        typer.echo(f"  problem: {error}")
