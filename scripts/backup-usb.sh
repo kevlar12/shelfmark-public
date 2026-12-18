@@ -33,6 +33,15 @@ if [[ "${ALLOW_UNMOUNTED:-0}" != "1" ]] && ! mountpoint -q "$MOUNT"; then
 fi
 [[ -f "$DB" ]] || { echo "Database not found: $DB" >&2; exit 1; }
 
+# FAT and exFAT drives cannot store Linux owners or permissions,
+# so on those only files and their modification times are copied.
+FSTYPE="$(findmnt -no FSTYPE --target "$MOUNT" 2>/dev/null || true)"
+case "$FSTYPE" in
+    vfat|exfat|msdos|fuseblk) RSYNC_OPTS=(-rt --modify-window=2) ;;
+    *)                        RSYNC_OPTS=(-a) ;;
+esac
+echo "Drive file system: ${FSTYPE:-unknown} (rsync ${RSYNC_OPTS[*]})"
+
 TARGET="$MOUNT/shelfmark-backup"
 mkdir -p "$TARGET" "$DATA_DIR/snapshots"
 
@@ -55,7 +64,7 @@ echo "Snapshot: $SNAP (integrity ok)"
 # 3. Copy to the drive. No --delete: the drive only ever gains files.
 for sub in images snapshots cache; do
     if [[ -d "$DATA_DIR/$sub" ]]; then
-        rsync -a --human-readable --info=stats1 "$DATA_DIR/$sub/" "$TARGET/$sub/"
+        rsync "${RSYNC_OPTS[@]}" --human-readable --info=stats1 "$DATA_DIR/$sub/" "$TARGET/$sub/"
     fi
 done
 cp -p "$REPO_DIR/.env" "$TARGET/env.backup" 2>/dev/null || true
