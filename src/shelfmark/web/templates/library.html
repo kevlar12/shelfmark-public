@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Library <span class="muted">({{ books|length }})</span></h1>
+{% if not books %}
+  <p>No books yet. <a href="{{ url_for('add') }}">Add the first one.</a></p>
+{% endif %}
+<div class="grid">
+  {% for b in books %}
+  <a class="card" href="{{ url_for('book_page', code=b.copy_code) }}">
+    {% if b.front %}<img src="{{ url_for('image', name=b.front|thumb) }}" alt="" loading="lazy">
+    {% else %}<div class="noimg"></div>{% endif %}
+    <div class="t">{{ b.title }}</div>
+    <div class="a">{{ b.authors or "" }}</div>
+    <div class="a">{{ b.copy_code }}{% if b.location %} · {{ b.location }}{% endif %}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit" if editing else "Review" }} · shelfmark{% endblock %}
+{% block content %}
+<h1>{{ "Edit " ~ editing if editing else "Check and complete" }}</h1>
+{% for n in notes or [] %}<div class="note">{{ n }}</div>{% endfor %}
+
+<form method="post" enctype="multipart/form-data"
+      action="{{ url_for('edit', code=editing) if editing else url_for('save') }}">
+  {% if not editing %}
+    <input type="hidden" name="token" value="{{ token }}">
+    <input type="hidden" name="looked_up" value="{{ looked_up }}">
+  {% endif %}
+  <input type="hidden" name="isbn_method" value="{{ book.isbn_method or 'none' }}">
+
+  <h2>Photos</h2>
+  <div class="photos">
+    {% if editing %}
+      {% for view in views if view in (book.photos or {}) %}
+        <figure><img src="{{ url_for('image', name=book.photos[view]|thumb) }}" alt=""><figcaption>{{ view|view_label }}</figcaption></figure>
+      {% endfor %}
+    {% else %}
+      {% for view in pending %}
+        <figure><img src="{{ url_for('pending_preview', token=token, view=view) }}" alt=""><figcaption>{{ view|view_label }}</figcaption></figure>
+      {% endfor %}
+    {% endif %}
+  </div>
+  {% if editing %}
+    <p class="muted">To replace a photo, choose a new one. Empty slots keep the current photo.</p>
+    <div class="row">
+    {% for view in views %}
+      <div><label for="{{ view }}">{{ view|view_label }}</label><input type="file" id="{{ view }}" name="{{ view }}" accept="image/*"></div>
+    {% endfor %}
+    </div>
+  {% endif %}
+
+  <h2>Book</h2>
+  <label for="title">Title *</label>
+  <input id="title" name="title" value="{{ book.title or '' }}" required>
+  <label for="subtitle">Subtitle</label>
+  <input id="subtitle" name="subtitle" value="{{ book.subtitle or '' }}">
+  <div class="row">
+    <div><label for="authors">Authors (one per line)</label>
+      <textarea id="authors" name="authors">{{ book.authors|lines }}</textarea></div>
+    <div><label for="translators">Translators (one per line)</label>
+      <textarea id="translators" name="translators">{{ book.translators|lines }}</textarea></div>
+  </div>
+  <div class="row">
+    <div><label for="original_title">Original title</label><input id="original_title" name="original_title" value="{{ book.original_title or '' }}"></div>
+    <div><label for="original_language">Original language (e.g. spa)</label><input id="original_language" name="original_language" value="{{ book.original_language or '' }}"></div>
+    <div><label for="first_published_year">First published</label><input id="first_published_year" name="first_published_year" inputmode="numeric" value="{{ book.first_published_year or '' }}"></div>
+  </div>
+
+  <h2>This edition</h2>
+  <div class="row">
+    <div><label for="isbn13">ISBN</label><input id="isbn13" name="isbn13" inputmode="numeric" value="{{ book.isbn13 or '' }}"></div>
+    <div><label for="publisher">Publisher</label><input id="publisher" name="publisher" list="publishers" value="{{ book.publisher or '' }}"></div>
+    <div><label for="imprint">Imprint</label><input id="imprint" name="imprint" value="{{ book.imprint or '' }}"></div>
+    <div><label for="publication_year">Year</label><input id="publication_year" name="publication_year" inputmode="numeric" value="{{ book.publication_year or '' }}"></div>
+    <div><label for="language">Language (e.g. eng, por)</label><input id="language" name="language" value="{{ book.language or '' }}"></div>
+    <div><label for="pages">Pages</label><input id="pages" name="pages" inputmode="numeric" value="{{ book.pages or '' }}"></div>
+    <div><label for="format">Format</label>
+      <select id="format" name="format"><option value=""></option>
+        {% for f in formats %}<option value="{{ f }}" {% if book.format == f %}selected{% endif %}>{{ f|label }}</option>{% endfor %}
+      </select></div>
+    <div><label for="edition_statement">Edition statement</label><input id="edition_statement" name="edition_statement" value="{{ book.edition_statement or '' }}"></div>
+    <div><label for="printing">Printing</label><input id="printing" name="printing" value="{{ book.printing or '' }}"></div>
+  </div>
+
+  <h2>Series</h2>
+  <div class="row">
+    <div><label for="series_name">Series</label><input id="series_name" name="series_name" list="series" value="{{ book.series_name or '' }}"></div>
+    <div><label for="series_kind">Kind</label>
+      <select id="series_kind" name="series_kind">
+        <option value="narrative" {% if book.series_kind != 'publisher' %}selected{% endif %}>Story series (e.g. Malazan)</option>
+        <option value="publisher" {% if book.series_kind == 'publisher' %}selected{% endif %}>Publisher series (e.g. SF Masterworks)</option>
+      </select></div>
+    <div><label for="series_position">Number</label><input id="series_position" name="series_position" value="{{ book.series_position or '' }}"></div>
+  </div>
+
+  <h2>My copy</h2>
+  <div class="row">
+    <div><label for="condition">Condition</label>
+      <select id="condition" name="condition"><option value=""></option>
+        {% for c in conditions %}<option value="{{ c }}" {% if book.condition == c %}selected{% endif %}>{{ c|label }}</option>{% endfor %}
+      </select></div>
+    <div><label for="location">Location</label><input id="location" name="location" list="locations" value="{{ book.location or '' }}"></div>
+    <div><label for="acquired_from">Bought from</label><input id="acquired_from" name="acquired_from" value="{{ book.acquired_from or '' }}"></div>
+    <div><label for="acquired_date">When (e.g. 2021 or 2021-04)</label><input id="acquired_date" name="acquired_date" value="{{ book.acquired_date or '' }}"></div>
+    <div><label for="price_paid">Price paid</label><input id="price_paid" name="price_paid" inputmode="decimal" value="{{ book.price_paid if book.price_paid is not none else '' }}"></div>
+    <div><label for="currency">Currency</label><input id="currency" name="currency" value="{{ book.currency or 'GBP' }}"></div>
+    <div><label for="status">Status</label>
+      <select id="status" name="status">
+        {% for s in statuses %}<option value="{{ s }}" {% if (book.status or 'owned') == s %}selected{% endif %}>{{ s|label }}</option>{% endfor %}
+      </select></div>
+    <div><label><input type="checkbox" name="signed" {% if book.signed %}checked{% endif %}> Signed</label></div>
+  </div>
+  <label for="notes">Notes</label>
+  <textarea id="notes" name="notes">{{ book.notes or '' }}</textarea>
+
+  <div class="actions">
+    <button type="submit">Save</button>
+    <a class="button secondary" href="{{ url_for('book_page', code=editing) if editing else url_for('library') }}">Cancel</a>
+  </div>
+
+  <datalist id="series">{% for s in hints.series %}<option value="{{ s }}">{% endfor %}</datalist>
+  <datalist id="locations">{% for s in hints.locations %}<option value="{{ s }}">{% endfor %}</datalist>
+  <datalist id="publishers">{% for s in hints.publishers %}<option value="{{ s }}">{% endfor %}</datalist>
+</form>
+{% endblock %}
