@@ -82,3 +82,18 @@ def lookup_cmd(
         typer.echo(f"  {name:<17}{shown}   [{names[result.sources[name]]}]")
     for error in result.errors:
         typer.echo(f"  problem: {error}")
+
+
+@app.command()
+def serve(
+    data_dir: DataDirOption = None,
+    host: Annotated[str, typer.Option(help="Address to listen on. 0.0.0.0 = all (needed in Docker).")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port to listen on.")] = 8095,
+) -> None:
+    """Run the web page."""
+    from waitress import serve as waitress_serve
+
+    from shelfmark.web import create_app
+
+    typer.echo(f"shelfmark on http://{host}:{port}  (Ctrl+C to stop)")
+    waitress_serve(create_app(data_dir), host=host, port=port, threads=4)

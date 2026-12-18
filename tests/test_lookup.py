@@ -111,3 +111,15 @@ def test_refresh_asks_again(conn):
     lookup(conn, ISBN, client)
     lookup(conn, ISBN, client, refresh=True)
     assert calls == ["openlibrary", "googlebooks"] * 2
+
+
+def test_google_api_key_is_used_but_not_stored(conn, monkeypatch):
+    monkeypatch.setenv("GOOGLE_BOOKS_API_KEY", "secret123")
+    seen = []
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, json={} if "openlibrary" in request.url.host else GOOGLE_FOUND)
+    lookup(conn, ISBN, httpx.Client(transport=httpx.MockTransport(handler)))
+    assert any("key=secret123" in u for u in seen)
+    stored = [r[0] for r in conn.execute("SELECT request_url FROM source_record")]
+    assert not any("secret123" in u for u in stored)

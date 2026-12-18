@@ -82,10 +82,18 @@ def parse_google_books(raw: dict) -> dict:
     }
 
 
+def _google_request(isbn: str) -> tuple[str, dict]:
+    params = {"q": f"isbn:{isbn}"}
+    key = os.environ.get("GOOGLE_BOOKS_API_KEY")
+    if key:                     # optional; without a key Google often answers 429 (shared quota)
+        params["key"] = key
+    return GOOGLE_BOOKS, params
+
+
 SERVICES = (
     ("openlibrary", lambda isbn: (OPEN_LIBRARY, {"bibkeys": f"ISBN:{isbn}", "jscmd": "data", "format": "json"}),
      lambda raw, isbn: parse_open_library(raw, isbn)),
-    ("googlebooks", lambda isbn: (GOOGLE_BOOKS, {"q": f"isbn:{isbn}"}),
+    ("googlebooks", _google_request,
      lambda raw, isbn: parse_google_books(raw)),
 )
 
@@ -112,7 +120,7 @@ def _fetch(conn, client: httpx.Client, source: str, url: str, params: dict, isbn
         record_id = conn.execute(
             "INSERT INTO source_record (source, query_isbn13, request_url, http_status, found, raw_json) "
             "VALUES (?, ?, ?, ?, 0, ?)",
-            (source, isbn13, str(httpx.URL(url, params=params)), status,
+            (source, isbn13, str(httpx.URL(url, params={k: v for k, v in params.items() if k != "key"})), status,
              json.dumps(raw, ensure_ascii=False) if raw is not None else None)).lastrowid
     return record_id, raw, error
 

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}shelfmark{% endblock %}</title>
+  <style>
+    :root { --ink: #222; --muted: #777; --line: #ddd; --accent: #2b5d8c; --bg: #fafaf7; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
+    header { display: flex; gap: 1rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid var(--line); background: #fff; }
+    header a { color: var(--ink); text-decoration: none; font-weight: 600; }
+    header .add { margin-left: auto; background: var(--accent); color: #fff; padding: .4rem .8rem; border-radius: 6px; }
+    main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+    h1 { font-size: 1.4rem; margin: .2rem 0 1rem; }
+    h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; color: var(--accent); }
+    .flash, .note { background: #eef4fa; border-left: 4px solid var(--accent); padding: .5rem .75rem; margin: .5rem 0; }
+    label { display: block; font-size: .85rem; color: var(--muted); margin-top: .6rem; }
+    input, select, textarea { width: 100%; font: inherit; padding: .45rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+    input[type=checkbox] { width: auto; }
+    textarea { min-height: 3.2rem; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0 1rem; }
+    button, .button { font: inherit; padding: .6rem 1.2rem; border: 0; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; text-decoration: none; display: inline-block; }
+    .button.secondary, button.secondary { background: #e4e4e0; color: var(--ink); }
+    button.danger { background: #a33; }
+    .actions { display: flex; gap: .6rem; margin-top: 1.5rem; flex-wrap: wrap; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1rem; }
+    .card { text-decoration: none; color: var(--ink); }
+    .card img, .card .noimg { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 4px; background: #e4e4e0; display: block; }
+    .card .t { font-weight: 600; font-size: .9rem; margin-top: .3rem; }
+    .card .a, .muted { color: var(--muted); font-size: .85rem; }
+    .photos { display: flex; gap: .6rem; flex-wrap: wrap; }
+    .photos figure { margin: 0; text-align: center; font-size: .8rem; color: var(--muted); }
+    .photos img { height: 9rem; border-radius: 4px; display: block; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; }
+    dt { color: var(--muted); }
+    dd { margin: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="{{ url_for('library') }}">shelfmark</a>
+    <a class="add" href="{{ url_for('add') }}">+ Add book</a>
+  </header>
+  <main>
+    {% for message in get_flashed_messages() %}<div class="flash">{{ message }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
