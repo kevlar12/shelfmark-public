@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DEFAULT_DATA_DIR = Path.home() / "shelfmark-data"
-SUBFOLDERS = ("inbox", "images", "cache", "snapshots")
+SUBFOLDERS = ("inbox", "images", "cache", "snapshots", "reports")
 
 
 @dataclass(frozen=True)
@@ -37,6 +37,10 @@ class Paths:
     @property
     def snapshots(self) -> Path:
         return self.data_dir / "snapshots"
+
+    @property
+    def reports(self) -> Path:
+        return self.data_dir / "reports"
 
     def ensure_folders(self) -> None:
         for name in SUBFOLDERS:
