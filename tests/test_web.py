@@ -127,3 +127,16 @@ def test_changed_fields_count_as_typed(client, tmp_path):
 def test_expired_photos_send_you_back(client):
     r = client.post("/save", data={"token": "abc123", "title": "T"})
     assert r.status_code == 302 and r.headers["Location"].endswith("/add")
+
+
+def test_gallery_inputs_are_accepted(client):
+    data = {"front_file": (io.BytesIO(photo()), "front.jpg"),
+            "back_file": (io.BytesIO(photo()), "back.jpg"), "isbn": ""}
+    page = client.post("/add", data=data, content_type="multipart/form-data").get_data(as_text=True)
+    assert "Check and complete" in page
+
+
+def test_add_page_offers_camera_and_gallery(client):
+    page = client.get("/add").get_data(as_text=True)
+    assert 'name="front" accept="image/*" capture="environment"' in page
+    assert 'name="front_file" accept="image/*"' in page

@@ -1,0 +1,16 @@
+<script>
+  // Show which photo was picked for each slot, and highlight the button used.
+  document.querySelectorAll('.pick input[type=file]').forEach(function (input) {
+    input.addEventListener('change', function () {
+      var slot = input.closest('.slot');
+      slot.querySelectorAll('.pick label').forEach(function (l) { l.classList.remove('chosen'); });
+      slot.querySelectorAll('.pick input').forEach(function (other) { if (other !== input) other.value = ''; });
+      if (input.files.length) {
+        input.parentElement.classList.add('chosen');
+        slot.querySelector('.chosen-name').textContent = '✓ ' + input.files[0].name;
+      } else {
+        slot.querySelector('.chosen-name').textContent = '';
+      }
+    });
+  });
+</script>

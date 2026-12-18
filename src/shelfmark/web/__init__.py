@@ -142,11 +142,14 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
             flash(f"'{typed}' is not a valid ISBN, so it was not saved.")
 
     def uploads_from_request() -> dict[str, catalogue.Upload]:
+        """Each photo slot has two inputs: '<view>' (camera) and '<view>_file' (gallery or file)."""
         out = {}
         for view in VIEWS:
-            f = request.files.get(view)
-            if f and f.filename:
-                out[view] = catalogue.Upload(f.read(), f.filename)
+            for field in (view, f"{view}_file"):
+                f = request.files.get(field)
+                if f and f.filename:
+                    out[view] = catalogue.Upload(f.read(), f.filename)
+                    break
         return out
 
     def render_review(book: dict, **extra):
