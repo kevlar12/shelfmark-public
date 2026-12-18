@@ -48,7 +48,7 @@ def test_cli_init_creates_folders_and_db(tmp_path):
     assert result.exit_code == 0, result.output
     paths = get_paths(tmp_path)
     assert paths.db.exists()
-    for folder in (paths.inbox, paths.images, paths.cache, paths.snapshots):
+    for folder in (paths.images, paths.cache, paths.snapshots):
         assert folder.is_dir()
 
     again = CliRunner().invoke(app, ["init", "--data-dir", str(tmp_path)])

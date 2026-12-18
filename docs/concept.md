@@ -2,198 +2,108 @@
 
 ## 1. Goal
 
-Build a catalogue of my physical books that is:
+A catalogue of my physical books that takes as little effort per book as possible.
+The time should go into cataloguing, not into the tool.
+
+The catalogue should be:
 
 - **complete** – every copy I own has a record and photos;
 - **accurate** – edition details match the book in my hands;
 - **traceable** – I can see where every value came from;
 - **durable** – plain files (SQLite and JPEG) that I can back up and read without the app.
 
-## 2. Scope
-
-### In scope for v1
-
-- Physical books only.
-- Photos of each copy: front, back, spine (plus optional extras).
-- ISBN extraction from the barcode in the back photo.
-- Metadata lookup by ISBN, with a fallback chain of sources.
-- Manual entry for books with no ISBN or no match.
-- Copy-level details: condition, acquisition, location, notes.
-- **Series and collections**, of two kinds:
-  - *narrative series* – books in one story (Malazan, the Cemetery of Forgotten Books);
-  - *publisher series* – a publisher's collection (SF Masterworks, numbered or not).
-- Data-quality reports: missing fields, invalid ISBNs, source disagreements.
-- A command-line workflow, run on the home server in Docker.
-- On-demand backups to a USB drive.
-
-### Out of scope for v1 (possible later)
-
-- Reading log and reading status.
-- Wishlist and "gaps in a series" reports.
-- Links to ebooks in Calibre.
-- Mobile capture or upload page.
-- Loans to friends.
-
-### Not decided
-
-- **How to browse and edit the catalogue.**
-  Option A: CLI plus [Datasette](https://datasette.io/) for browsing.
-  Option B: a custom web app (for example FastAPI).
-  Either would run as a service in the same Compose project.
-  The core is designed as a library so that either can sit on top. See `decisions.md`.
-
-## 3. Workflow (v1)
+## 2. Adding a book
 
 ```
-phone/camera ──► inbox/ ──► shelfmark ingest ──► review ──► catalogue
-                              │
-                              ├─ group photos into books
-                              ├─ decode barcode from back photo
-                              ├─ look up ISBN (Open Library → Google Books → ISBNdb*)
-                              └─ propose a record
-                                                       * optional, needs a key
+open the web page ──► add photos ──► ISBN? ──► pre-fill ──► review ──► save
+                                       │
+                                       ├─ read from the barcode close-up
+                                       ├─ or typed
+                                       └─ or none (old books)
 ```
 
-1. **Photograph.** For each book, take three photos in a fixed order: front, back, spine.
-2. **Copy to inbox.** Copy the photos into shelfmark's `inbox/` folder on the server.
-3. **Ingest.** Over SSH, run `docker compose run --rm shelfmark ingest`. For each book it:
-   - groups the photos (see "Grouping" below);
-   - reads the barcode from the back photo;
-   - checks that it is a valid ISBN (978/979 prefix and check digit);
-   - looks the ISBN up, stopping at the first good match;
-   - stores every raw response;
-   - proposes an edition record.
-4. **Review.** I confirm or correct each proposal.
-   New editions, works and contributors are created as needed.
-5. **File.** Photos move to `images/<copy_id>/front.jpg` and so on.
-   The originals are kept unchanged.
+1. **Open** shelfmark in a browser, on the phone or the desktop, over Tailscale.
+2. **Add photos.** Front and back are required.
+   Spine, imprint page and a barcode close-up are optional.
+   On the phone, each slot opens the camera or the gallery.
+   On the desktop, each slot takes a file (for example from a better camera).
+3. **ISBN.** Read from the barcode close-up if there is one. Otherwise typed, or left blank.
+4. **Pre-fill.** If there is an ISBN, look it up: Open Library first, then Google Books.
+5. **Review.** Correct and complete the form: edition, condition, location, where I bought it, series.
+6. **Save.**
 
-### Grouping photos into books
+## 3. What the catalogue records
 
-This is the trickiest part of the workflow. The proposed default:
+- **Work** – the book itself, across editions (author, original title and language).
+- **Edition** – one published form (ISBN, publisher, year, format, translator).
+- **Copy** – my physical book (condition, where and when I got it, location, photos).
+- **Series** – narrative series (Malazan) and publisher series (SF Masterworks).
+- **Provenance** – raw lookup responses, and the source of each field.
 
-- sort photos by capture time (EXIF);
-- take them in triplets: front, back, spine;
-- check that a barcode is found in the second photo of each triplet;
-- flag any triplet that fails, for manual sorting.
+Details are in `data-model.md`.
 
-Fallback: one sub-folder per book inside `inbox/`. Any number of photos, with names that hint at the view.
+## 4. Design rules
 
-### Books without a usable barcode
-
-- Old books (before about 1970) often have no ISBN.
-- Some barcodes are retailer codes, not ISBNs.
-- Some books print the ISBN only on the copyright page.
-
-In these cases the ingest step asks me to type an ISBN or skip to manual entry.
-
-## 4. Metadata sources
-
-| Order | Source | Cost | Notes |
-|---|---|---|---|
-| 1 | Open Library | Free, no key | Separates works from editions. Has a Covers API. |
-| 2 | Google Books | Free, daily quota | Often better for non-English editions. |
-| 3 | ISBNdb | Paid | Optional. Use for a one-off bulk fill if gaps remain. |
-| – | Manual | – | Always possible. Manual values win over API values. |
-
-Rules:
-
-- Cache every response. Never ask the same source for the same ISBN twice, unless I ask for a refresh.
-- Be polite: set a clear User-Agent and keep to a low request rate.
-- Do not merge sources silently. When two sources disagree, record both and pick one with a stated rule.
+- **Manual first.** Every field can be typed. Automation only fills fields, and only where it is cheap and reliable.
+- **The copy is the record.** Personal data and photos belong to the copy, not the ISBN.
+- **Keep the evidence.** Store lookup responses raw. Typed values win over looked-up values.
+- **Lightweight.** Few dependencies, no front-end build, one container.
 
 ## 5. Architecture
 
 ```
-shelfmark/
-├── core/          # no user interface code here
-│   ├── db         # connection, migrations, queries
-│   ├── images     # EXIF, grouping, filing, checksums
-│   ├── barcode    # decode and validate ISBNs
-│   ├── sources/   # one module per metadata source
-│   ├── ingest     # the pipeline that ties it together
-│   └── quality    # data-quality checks and reports
-├── migrations/    # numbered SQL files: 0001_initial.sql, …
-├── cli            # command-line interface (v1)
-└── (web/)         # later, if chosen
+src/shelfmark/
+├── config.py        # where the data lives
+├── cli.py           # init and info commands
+├── core/
+│   ├── db.py        # connection and migrations
+│   ├── isbn.py      # ISBN checks, add-on prices
+│   ├── barcode.py   # read a barcode from a photo
+│   ├── lookup.py    # Open Library, Google Books           (step 3)
+│   └── catalogue.py # save and load books                  (step 2)
+├── migrations/      # numbered SQL files
+└── web/             # Flask app and HTML templates         (step 4)
 ```
 
-Stack (see decision D10):
-
-- Python 3.12, managed with `uv`.
-- SQLite through the standard library, with simple numbered SQL migrations.
-- `zxing-cpp` for barcode decoding (pip wheel, no system library needed).
-- `Pillow` for EXIF and images.
-- `httpx` for API calls.
-- `Typer` for the CLI.
-- `pytest` for tests, with a small set of sample photos.
+Stack: Python 3.12 with `uv`; SQLite; Flask, served by `waitress`; Pillow and `zxing-cpp` for photos and barcodes; `httpx` for lookups.
 
 ### Deployment
 
-shelfmark is a standalone Docker Compose project on the home server.
-It shares nothing with other services on that machine: no scripts, no folders, no networks.
-
-- **Development:** the repository is started on the desktop, then cloned to the server. Work continues there.
-- **One image, two uses:**
-  - `docker compose run --rm shelfmark <command>` for one-off commands (init, ingest, quality). It is interactive, so review prompts work over SSH.
-  - During development, `uv run shelfmark <command>` on the host does the same, against the same data folder.
-  - A long-running browsing service, added later (see Q1).
-- **Updates:** `git pull && docker compose build shelfmark`. No image registry.
-- **User:** the container runs with my user and group ids, so files on the host are owned by me.
+A standalone Docker Compose project on the home server. It shares nothing with other services there.
+The web page is reached over Tailscale. Updates: `git pull && docker compose build`.
 
 ### Data location
-
-The data lives outside the repository and outside the container.
-The host path is set in `.env` and mounted at `/data`:
 
 ```
 <data_dir>/
 ├── shelfmark.db
-├── images/<copy_code>/{front,back,spine}.jpg
-├── inbox/
-├── cache/            # raw API responses, if not kept only in the DB
-└── snapshots/        # safe copies of the database, made before each backup
+├── images/<copy_code>/{front,back,spine,imprint,barcode}.jpg
+├── cache/
+└── snapshots/       # safe copies of the database, made before each backup
 ```
 
-Rules for SQLite:
-
-- The database is only opened on the server, on a local disk. Never over a network share.
-- WAL mode is on, so a browsing service can read while ingest writes.
-- Any browsing service opens the database read-only.
+The database is only opened on the server, on a local disk. WAL mode is on.
 
 ### Backup
 
-Backups are manual and go to a USB drive (decision D9).
-Run `scripts/backup-usb.sh <mount-point>` on the server after a cataloguing session. It:
+Manual, to a USB drive: `scripts/backup-usb.sh <mount-point>`.
+It checks the drive is mounted, snapshots the database safely, then copies photos and snapshots with `rsync`.
+Nothing is ever deleted on the drive.
 
-1. checks that the target is a mounted drive, not an empty folder;
-2. makes a database snapshot with SQLite's backup API (never a raw copy of a live file);
-3. copies `images/`, `snapshots/`, `cache/` and `inbox/` to the drive with `rsync`.
+## 6. Roadmap
 
-Nothing is ever deleted on the drive. Old snapshots stay until I remove them.
-
-## 6. Data quality
-
-Checks to run on demand and before each release of the data:
-
-- **Validity:** ISBN check digits; dates in range; known language codes.
-- **Completeness:** every copy has front, back and spine photos; key edition fields are filled.
-- **Consistency:** sources that disagree on title, publisher or year.
-- **Uniqueness:** one edition per ISBN; no orphan images or works.
-- **Traceability:** every edition field has a recorded source.
-
-## 7. Roadmap
-
-| Milestone | Outcome |
+| Step | Outcome |
 |---|---|
-| M0 Concept | This document, data model, decisions. |
-| M1 Skeleton | Package layout, config, migrations, `init` and `info` commands, Docker image builds, USB backup script, tests. |
-| M2 Barcode pilot | Decode ISBNs from 20–30 real back photos. Measure the success rate. |
-| M3 Lookup | Source chain with caching and raw storage. Measure hit rate per source on the pilot set. |
-| M4 Ingest | Grouping, review prompts, filing of photos. First real books catalogued. |
-| M5 Series | Narrative and publisher series, with ordering. |
-| M6 Quality | Data-quality report command. |
-| M7 Browse | Decide and build: Datasette or web app. |
+| 1 Cleanup | Scanner machinery removed; docs match the new plan. |
+| 2 Data layer | Barcode photo type; save and load a book. |
+| 3 Lookup | Open Library, then Google Books; raw responses kept. |
+| 4 Web form | Add, list, view and edit books. |
+| 5 Run | Web service in Docker; first real books catalogued. |
+| Later | Series pages, search, data-quality report, export. |
 
-The pilot set should be mixed on purpose:
-English and Portuguese editions, SF Masterworks, an old book without an ISBN, and a book with a damaged barcode.
+## 7. Lessons from the barcode pilot
+
+The first plan read ISBNs from full photos of back covers, in batches.
+On 13 real books it read 7 of the 12 that had an ISBN; the rest were blurred or small.
+Telling "blurred barcode" from "no barcode" automatically proved unreliable: it raised false alarms on 8 of 13 front covers.
+A close-up photo of the barcode solves the problem more simply. See decisions D11 and D12.
