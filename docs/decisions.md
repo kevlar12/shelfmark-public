@@ -34,6 +34,25 @@ The GitHub repository stays private for now. No licence until it goes public.
 All logic sits in `core/`, with no interface code.
 *Why:* the choice of browsing interface is still open (see Q1).
 
+### D8 – Standalone Docker project on the home server (2026-12-18)
+The repository is started on the desktop, then developed and run on the home server.
+It is a self-contained Docker Compose project with its own data folder.
+It is **not** part of the homelab setup: no shared install, healthcheck, status or backup scripts, and no shared folders with the media library.
+Photos are still taken on a phone or camera and copied over. Processing now runs on the server (this updates D1).
+*Why:* a personal project, kept separate. The container keeps it apart from everything else on the machine.
+Closes the old question on where the data lives.
+
+### D9 – On-demand backups to a USB drive (2026-12-18)
+No scheduled backups. A script, run by hand, copies the catalogue to a USB drive:
+first a safe snapshot of the database, then the photos and snapshots with `rsync`.
+*Why:* the data is not on the media drive, so the nightly mirror does not cover it. A manual step after a cataloguing session is enough.
+
+### D10 – Python tooling and migrations (2026-12-18)
+Python 3.12 with `uv`. Libraries: `typer`, `httpx`, `pillow`, `zxing-cpp`; `pytest` for tests.
+The schema ships inside the package as numbered migrations (`src/shelfmark/migrations/0001_initial.sql`, …).
+The applied version is kept in SQLite's `user_version`.
+*Why:* `shelfmark init` can create or upgrade any database, on the host or in Docker, with no extra files.
+
 ## Open questions
 
 ### Q1 – Browsing and editing interface
@@ -54,11 +73,9 @@ Test both during the M2 pilot.
 ### Q4 – Image handling
 Keep full-size originals only, or also make resized copies and thumbnails? Strip EXIF location data?
 
-### Q5 – Where the data directory lives
-On the desktop, or on the home server's media drive (backed up by the nightly mirror)?
-
 ### Q6 – Raw JSON in the database or on disk
 Start in the database. Revisit if the file grows too large.
 
-### Q7 – Python tooling
-Proposed: Python 3.12, `uv`, `zxing-cpp`, `Pillow`, `httpx`, `Typer`, `pytest`. Confirm at M1.
+### Q8 – Backup details
+How many dated database snapshots to keep on the USB drive?
+Should deleted photos also be deleted on the drive? The draft script never deletes on the drive.

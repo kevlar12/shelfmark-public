@@ -1,0 +1,31 @@
+# shelfmark — standalone Compose project. Shares nothing with other services.
+#
+# One-off commands (interactive):
+#   docker compose run --rm shelfmark init
+#   docker compose run --rm shelfmark info
+
+name: shelfmark
+
+services:
+  shelfmark:
+    build: .
+    image: shelfmark:local
+    user: "${UID:?set UID in .env}:${GID:?set GID in .env}"
+    environment:
+      SHELFMARK_DATA_DIR: /data
+    volumes:
+      - ${DATA_DIR:?set DATA_DIR in .env}:/data
+    stdin_open: true
+    tty: true
+    profiles: ["cli"]          # not started by 'docker compose up'; use 'run'
+
+  # Browsing service — added once Q1 is decided. Example for option A:
+  # browse:
+  #   image: shelfmark:local
+  #   user: "${UID}:${GID}"
+  #   entrypoint: ["datasette", "/data/shelfmark.db", "-h", "0.0.0.0", "-p", "8001"]
+  #   volumes:
+  #     - ${DATA_DIR}:/data:ro
+  #   ports:
+  #     - "8001:8001"
+  #   restart: unless-stopped
