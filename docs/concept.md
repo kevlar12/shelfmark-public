@@ -23,7 +23,8 @@ Build a catalogue of my physical books that is:
   - *narrative series* – books in one story (Malazan, the Cemetery of Forgotten Books);
   - *publisher series* – a publisher's collection (SF Masterworks, numbered or not).
 - Data-quality reports: missing fields, invalid ISBNs, source disagreements.
-- A desktop command-line workflow.
+- A command-line workflow, run on the home server in Docker.
+- On-demand backups to a USB drive.
 
 ### Out of scope for v1 (possible later)
 
@@ -37,7 +38,8 @@ Build a catalogue of my physical books that is:
 
 - **How to browse and edit the catalogue.**
   Option A: CLI plus [Datasette](https://datasette.io/) for browsing.
-  Option B: a custom web app (for example FastAPI) in Docker on the home server.
+  Option B: a custom web app (for example FastAPI).
+  Either would run as a service in the same Compose project.
   The core is designed as a library so that either can sit on top. See `decisions.md`.
 
 ## 3. Workflow (v1)
@@ -53,8 +55,8 @@ phone/camera ──► inbox/ ──► shelfmark ingest ──► review ──
 ```
 
 1. **Photograph.** For each book, take three photos in a fixed order: front, back, spine.
-2. **Copy to inbox.** Move the photos into the `inbox/` folder on the desktop.
-3. **Ingest.** Run `shelfmark ingest inbox/`. For each book it:
+2. **Copy to inbox.** Copy the photos into shelfmark's `inbox/` folder on the server.
+3. **Ingest.** Over SSH, run `docker compose run --rm shelfmark ingest`. For each book it:
    - groups the photos (see "Grouping" below);
    - reads the barcode from the back photo;
    - checks that it is a valid ISBN (978/979 prefix and check digit);
@@ -105,17 +107,18 @@ Rules:
 ```
 shelfmark/
 ├── core/          # no user interface code here
-│   ├── db         # schema, migrations, queries
+│   ├── db         # connection, migrations, queries
 │   ├── images     # EXIF, grouping, filing, checksums
 │   ├── barcode    # decode and validate ISBNs
 │   ├── sources/   # one module per metadata source
 │   ├── ingest     # the pipeline that ties it together
 │   └── quality    # data-quality checks and reports
-├── cli/           # command-line interface (v1)
+├── migrations/    # numbered SQL files: 0001_initial.sql, …
+├── cli            # command-line interface (v1)
 └── (web/)         # later, if chosen
 ```
 
-Proposed stack (to confirm):
+Stack (see decision D10):
 
 - Python 3.12, managed with `uv`.
 - SQLite through the standard library, with simple numbered SQL migrations.
@@ -125,19 +128,49 @@ Proposed stack (to confirm):
 - `Typer` for the CLI.
 - `pytest` for tests, with a small set of sample photos.
 
+### Deployment
+
+shelfmark is a standalone Docker Compose project on the home server.
+It shares nothing with other services on that machine: no scripts, no folders, no networks.
+
+- **Development:** the repository is started on the desktop, then cloned to the server. Work continues there.
+- **One image, two uses:**
+  - `docker compose run --rm shelfmark <command>` for one-off commands (init, ingest, quality). It is interactive, so review prompts work over SSH.
+  - During development, `uv run shelfmark <command>` on the host does the same, against the same data folder.
+  - A long-running browsing service, added later (see Q1).
+- **Updates:** `git pull && docker compose build shelfmark`. No image registry.
+- **User:** the container runs with my user and group ids, so files on the host are owned by me.
+
 ### Data location
 
-The app keeps its data outside the repository. The path is set in a config file:
+The data lives outside the repository and outside the container.
+The host path is set in `.env` and mounted at `/data`:
 
 ```
 <data_dir>/
 ├── shelfmark.db
-├── images/<copy_id>/{front,back,spine}.jpg
+├── images/<copy_code>/{front,back,spine}.jpg
 ├── inbox/
-└── cache/            # raw API responses, if not kept only in the DB
+├── cache/            # raw API responses, if not kept only in the DB
+└── snapshots/        # safe copies of the database, made before each backup
 ```
 
-If `<data_dir>` sits on the media drive, the existing nightly mirror backs it up.
+Rules for SQLite:
+
+- The database is only opened on the server, on a local disk. Never over a network share.
+- WAL mode is on, so a browsing service can read while ingest writes.
+- Any browsing service opens the database read-only.
+
+### Backup
+
+Backups are manual and go to a USB drive (decision D9).
+Run `scripts/backup-usb.sh <mount-point>` on the server after a cataloguing session. It:
+
+1. checks that the target is a mounted drive, not an empty folder;
+2. makes a database snapshot with SQLite's backup API (never a raw copy of a live file);
+3. copies `images/`, `snapshots/`, `cache/` and `inbox/` to the drive with `rsync`.
+
+Nothing is ever deleted on the drive. Old snapshots stay until I remove them.
 
 ## 6. Data quality
 
@@ -154,7 +187,7 @@ Checks to run on demand and before each release of the data:
 | Milestone | Outcome |
 |---|---|
 | M0 Concept | This document, data model, decisions. |
-| M1 Skeleton | Package layout, config, DB creation from `schema.sql`, tests run in CI. |
+| M1 Skeleton | Package layout, config, migrations, `init` and `info` commands, Docker image builds, USB backup script, tests. |
 | M2 Barcode pilot | Decode ISBNs from 20–30 real back photos. Measure the success rate. |
 | M3 Lookup | Source chain with caching and raw storage. Measure hit rate per source on the pilot set. |
 | M4 Ingest | Grouping, review prompts, filing of photos. First real books catalogued. |

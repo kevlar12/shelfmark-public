@@ -7,7 +7,7 @@ The ISBN is read from the barcode in the back photo.
 Book details are then looked up in open sources.
 Everything goes into one SQLite file, with the photos next to it.
 
-> **Status:** concept stage. No code yet.
+> **Status:** early development (milestone M1).
 > The design lives in [`docs/`](docs/).
 
 ## Why
@@ -35,6 +35,35 @@ Everything goes into one SQLite file, with the photos next to it.
 | [docs/data-model.md](docs/data-model.md) | Entities, relationships, provenance |
 | [docs/decisions.md](docs/decisions.md) | Decisions made so far, and open questions |
 | [src/shelfmark/migrations/0001_initial.sql](src/shelfmark/migrations/0001_initial.sql) | Draft SQLite schema |
+| [compose.yaml](compose.yaml), [Dockerfile](Dockerfile) | Container setup |
+| [scripts/backup-usb.sh](scripts/backup-usb.sh) | On-demand backup to a USB drive |
+
+## Running
+
+shelfmark runs as a standalone Docker Compose project on my home server.
+It shares nothing with other services there.
+
+In Docker:
+
+```sh
+cp .env.example .env        # set DATA_DIR, UID, GID
+docker compose build shelfmark
+docker compose run --rm shelfmark init
+docker compose run --rm shelfmark info
+```
+
+During development, directly on the host:
+
+```sh
+uv run shelfmark init
+uv run pytest
+```
+
+Backup, after a cataloguing session:
+
+```sh
+scripts/backup-usb.sh /media/<user>/<DRIVE>
+```
 
 ## Licence
 
