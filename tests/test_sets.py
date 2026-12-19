@@ -291,3 +291,15 @@ def test_logging_a_new_book_into_a_set(web):
     token = page.split('name="token" value="')[1].split('"')[0]
     client.post("/save", data={"token": token, "title": "Beowulf", "set_code": "S0001 · Myths"})
     assert [b["title"] for b in load_set(conn, "S0001")["books"]] == ["Beowulf"]
+
+
+def test_set_page_links_to_batch_edit_of_its_books(web):
+    client, (hobbit, fotr, *_), paths = web
+    conn = db.connect(paths.db)
+    save_set(conn, paths, SetInput(title="Myths"), members=[hobbit, fotr])
+    page = client.get("/set/S0001").get_data(as_text=True)
+    assert f"/batch?code={hobbit}&amp;code={fotr}&amp;back=/set/S0001" in page
+    r = client.post("/batch", data={"code": [hobbit, fotr], "people_role": "illustrator",
+                                    "people_add": "Alan Lee", "back": "/set/S0001"})
+    assert r.headers["Location"].endswith("/set/S0001")
+    assert load_book(conn, fotr)["illustrators"] == ["Alan Lee"]

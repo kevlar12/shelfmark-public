@@ -167,3 +167,85 @@ def test_series_edit_page_merges(client):
     assert "Merged into The Expanse." in r.get_data(as_text=True)
     assert [s["name"] for s in list_series(conn)] == ["The Expanse"]
     assert c.get("/series/9999/edit").status_code == 404
+
+
+# ---------------------------------------------------------------- more fields, and people
+
+def test_batch_copy_and_edition_fields(env):
+    conn, paths = env
+    a, b, c = three_books(conn, paths)
+    batch_update(conn, [a, b], BatchChange(condition="very_good", acquired_date="2019", acquired_from="Waterstones",
+                                           imprint="Orbit", publication_year=2011, language="eng",
+                                           format="paperback", edition_statement="First edition"))
+    data = load_book(conn, a)
+    assert (data["condition"], data["acquired_date"], data["acquired_from"]) == ("very_good", "2019", "Waterstones")
+    assert (data["imprint"], data["publication_year"], data["language"], data["format"], data["edition_statement"]) \
+        == ("Orbit", 2011, "eng", "paperback", "First edition")
+    assert load_book(conn, c)["condition"] is None
+    rules = {r[0] for r in conn.execute("SELECT DISTINCT rule FROM field_provenance WHERE field = 'imprint'")}
+    assert rules == {"manual"}
+    with pytest.raises(ValueError):
+        batch_update(conn, [a], BatchChange(condition="mint"))
+
+
+def people_books(conn, paths):
+    return [save_book(conn, paths, BookInput(title=t, authors=a, translators=tr)) for t, a, tr in [
+        ("The Hobbit", ["J.R.R. Tolkien"], []),
+        ("The Two Towers", ["J.R.R. Tolkien"], []),
+        ("Raw Spirit", ["Iain Banks", "Someone Else"], []),
+        ("La Sombra del Viento", ["Carlos Ruiz Zafón"], ["Lucia Graves"])]]
+
+
+def test_batch_add_illustrator(env):
+    conn, paths = env
+    hobbit, towers, *_ = people_books(conn, paths)
+    batch_update(conn, [hobbit, towers], BatchChange(people_role="illustrator", people_add="Alan Lee"))
+    batch_update(conn, [hobbit], BatchChange(people_role="illustrator", people_add="Alan Lee"))   # no double
+    assert load_book(conn, hobbit)["illustrators"] == ["Alan Lee"]
+    assert load_book(conn, towers)["illustrators"] == ["Alan Lee"]
+    assert load_book(conn, towers)["authors"] == ["J.R.R. Tolkien"]
+
+
+def test_batch_add_goes_after_existing(env):
+    conn, paths = env
+    *_, raw, _ = people_books(conn, paths)
+    batch_update(conn, [raw], BatchChange(people_role="author", people_add="A. N. Other"))
+    assert load_book(conn, raw)["authors"] == ["Iain Banks", "Someone Else", "A. N. Other"]
+
+
+def test_batch_replace_in_place_only_where_credited(env):
+    conn, paths = env
+    hobbit, towers, raw, sombra = people_books(conn, paths)
+    batch_update(conn, [raw, hobbit], BatchChange(people_role="author", people_remove="Iain Banks",
+                                                  people_add="Iain M. Banks"))
+    assert load_book(conn, raw)["authors"] == ["Iain M. Banks", "Someone Else"]
+    assert load_book(conn, hobbit)["authors"] == ["J.R.R. Tolkien"]
+    assert "Iain Banks" not in [r[0] for r in conn.execute("SELECT name FROM contributor")]
+
+
+def test_batch_remove_person(env):
+    conn, paths = env
+    *_, sombra = people_books(conn, paths)
+    batch_update(conn, [sombra], BatchChange(people_role="translator", people_remove="Lucia Graves"))
+    assert load_book(conn, sombra)["translators"] == []
+    assert load_book(conn, sombra)["authors"] == ["Carlos Ruiz Zafón"]
+
+
+def test_batch_role_must_be_known(env):
+    conn, paths = env
+    hobbit, *_ = people_books(conn, paths)
+    with pytest.raises(ValueError):
+        batch_update(conn, [hobbit], BatchChange(people_role="editor", people_add="X"))
+
+
+def test_batch_page_has_all_sections(client):
+    c, (a, b, cc), paths = client
+    page = c.get(f"/batch?code={a}").get_data(as_text=True)
+    for name in ("condition", "acquired_date", "imprint", "format", "people_role", "people_add",
+                 "people_remove", "set_code"):
+        assert f'name="{name}"' in page
+    c.post("/batch", data={"code": [a, b], "people_role": "illustrator", "people_add": "Alan Lee",
+                           "format": "hardback", "publication_year": "2002"})
+    conn = db.connect(paths.db)
+    data = load_book(conn, b)
+    assert (data["illustrators"], data["format"], data["publication_year"]) == (["Alan Lee"], "hardback", 2002)

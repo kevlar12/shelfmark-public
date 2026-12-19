@@ -596,59 +596,120 @@ def edit_series(conn: sqlite3.Connection, series_id: int, name: str, kind: str) 
 # ---------------------------------------------------------------- batch editing
 
 BATCH_STATUSES = ("owned", "lent", "gone")
+BATCH_CONDITIONS = ("fine", "very_good", "good", "fair", "poor")
+BATCH_COPY_FIELDS = ("location", "status", "condition", "acquired_from", "acquired_date")
+BATCH_EDITION_FIELDS = ("publisher", "imprint", "publication_year", "language", "format", "edition_statement")
+# role -> (link table, key column): authors belong to the work, the others to the edition
+PEOPLE_ROLES = {"author": ("work_contributor", "work_id"),
+                "translator": ("edition_contributor", "edition_id"),
+                "illustrator": ("edition_contributor", "edition_id")}
 
 
 @dataclass
 class BatchChange:
-    """What to change on several copies at once. None means leave as it is."""
+    """What to change on several copies at once. None (or empty) means leave as it is."""
+    # my copies
     location: str | None = None
     status: str | None = None
+    condition: str | None = None
     acquired_from: str | None = None
+    acquired_date: str | None = None
+    # edition
     publisher: str | None = None
+    imprint: str | None = None
+    publication_year: int | None = None
+    language: str | None = None
+    format: str | None = None
+    edition_statement: str | None = None
+    # people: add a name, remove one, or both to replace one with the other in place
+    people_role: str = "author"
+    people_add: str | None = None
+    people_remove: str | None = None
+    # series
     series_name: str | None = None
     series_kind: str = "narrative"
     remove_from_series: bool = False          # of the kind above
-    set_code: str | None = None               # put the books in this box set
+    # box set
+    set_code: str | None = None
     remove_from_set: bool = False
 
     def is_empty(self) -> bool:
-        return not (self.location or self.status or self.acquired_from or self.publisher
-                    or self.series_name or self.remove_from_series or self.set_code or self.remove_from_set)
+        return not any(getattr(self, n) for n in BATCH_COPY_FIELDS + BATCH_EDITION_FIELDS + (
+            "people_add", "people_remove", "series_name", "remove_from_series", "set_code", "remove_from_set"))
+
+
+def _change_person(conn, work_id: int, edition_id: int, role: str,
+                   add: str | None, remove: str | None) -> None:
+    """Add, remove or replace one person in one role on one book.
+
+    Replace (both names): the new name takes the old one's place in the credits;
+    books that don't credit the old name are left alone.
+    """
+    table, key = PEOPLE_ROLES[role]
+    key_id = work_id if key == "work_id" else edition_id
+    linked = lambda name: conn.execute(
+        f"SELECT t.contributor_id, t.position FROM {table} t JOIN contributor p USING (contributor_id) "
+        f"WHERE t.{key} = ? AND t.role = ? AND p.name = ?", (key_id, role, name)).fetchone()
+    old = linked(remove) if remove else None
+    if remove and add:
+        if old is None or remove == add:
+            return
+        new_id = _contributor_id(conn, add)
+        # OR IGNORE: if the book already credits the new name, just drop the old one.
+        conn.execute(f"UPDATE OR IGNORE {table} SET contributor_id = ? WHERE {key} = ? AND role = ? AND contributor_id = ?",
+                     (new_id, key_id, role, old[0]))
+        conn.execute(f"DELETE FROM {table} WHERE {key} = ? AND role = ? AND contributor_id = ?", (key_id, role, old[0]))
+    elif remove:
+        if old:
+            conn.execute(f"DELETE FROM {table} WHERE {key} = ? AND role = ? AND contributor_id = ?",
+                         (key_id, role, old[0]))
+    elif add and linked(add) is None:
+        last = conn.execute(f"SELECT max(position) FROM {table} WHERE {key} = ? AND role = ?",
+                            (key_id, role)).fetchone()[0] or 0
+        conn.execute(f"INSERT INTO {table} ({key}, contributor_id, role, position) VALUES (?, ?, ?, ?)",
+                     (key_id, _contributor_id(conn, add), role, last + 1))
 
 
 def batch_update(conn: sqlite3.Connection, copy_codes: list[str], change: BatchChange) -> int:
-    """Apply one change to many copies. Returns how many copies were found and changed.
+    """Apply one change to many copies. Returns how many copies were found.
 
-    Moving books to a series keeps each book's number. Publisher and series belong to the
-    edition or work, so other copies of the same edition change with them.
+    Edition fields, series and people belong to the edition or work, so other copies of
+    the same edition change with them. Moving books to a series keeps each book's number.
     """
     if change.status and change.status not in BATCH_STATUSES:
         raise ValueError(f"Unknown status: {change.status}")
+    if change.condition and change.condition not in BATCH_CONDITIONS:
+        raise ValueError(f"Unknown condition: {change.condition}")
+    if change.people_role not in PEOPLE_ROLES:
+        raise ValueError(f"Unknown role: {change.people_role}")
     set_id = None
     if change.set_code:
         set_id = find_set(conn, change.set_code)
         if set_id is None:
             raise ValueError(f"No box set called {change.set_code}.")
+    copy_changes = {n: getattr(change, n) for n in BATCH_COPY_FIELDS if getattr(change, n)}
+    edition_changes = {n: getattr(change, n) for n in BATCH_EDITION_FIELDS if getattr(change, n)}
     q = ",".join("?" * len(copy_codes))
     rows = conn.execute(f"SELECT c.copy_id, e.edition_id, e.work_id FROM copy c "
                         f"JOIN edition e USING (edition_id) WHERE c.copy_code IN ({q})", copy_codes).fetchall() \
         if copy_codes else []
     with conn:
         manual_id = None
+        if edition_changes and rows:
+            manual_id = conn.execute("INSERT INTO source_record (source, found) VALUES ('manual', 1)").lastrowid
         for copy_id, edition_id, work_id in rows:
-            for name in ("location", "status", "acquired_from"):
-                value = getattr(change, name)
-                if value:
-                    conn.execute(f"UPDATE copy SET {name} = ?, updated_at = datetime('now') WHERE copy_id = ?",
-                                 (value, copy_id))
-            if change.publisher:
-                if manual_id is None:
-                    manual_id = conn.execute(
-                        "INSERT INTO source_record (source, found) VALUES ('manual', 1)").lastrowid
-                conn.execute("UPDATE edition SET publisher = ?, updated_at = datetime('now') WHERE edition_id = ?",
-                             (change.publisher, edition_id))
-                conn.execute("INSERT OR REPLACE INTO field_provenance (entity, entity_id, field, record_id, rule) "
-                             "VALUES ('edition', ?, 'publisher', ?, 'manual')", (edition_id, manual_id))
+            if copy_changes:
+                conn.execute(f"UPDATE copy SET {', '.join(f'{n} = ?' for n in copy_changes)}, "
+                             "updated_at = datetime('now') WHERE copy_id = ?", (*copy_changes.values(), copy_id))
+            if edition_changes:
+                conn.execute(f"UPDATE edition SET {', '.join(f'{n} = ?' for n in edition_changes)}, "
+                             "updated_at = datetime('now') WHERE edition_id = ?", (*edition_changes.values(), edition_id))
+                for name in edition_changes:
+                    conn.execute("INSERT OR REPLACE INTO field_provenance (entity, entity_id, field, record_id, rule) "
+                                 "VALUES ('edition', ?, ?, ?, 'manual')", (edition_id, name, manual_id))
+            if change.people_add or change.people_remove:
+                _change_person(conn, work_id, edition_id, change.people_role,
+                               change.people_add, change.people_remove)
             if change.remove_from_series or change.series_name:
                 kind = change.series_kind if change.series_kind in SERIES_KINDS else "narrative"
                 _set_one_series(conn, work_id, edition_id, kind,

@@ -226,10 +226,14 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
             return redirect(url_for("library"))
         if request.method == "POST":
             f = lambda k: request.form.get(k, "").strip() or None
+            year = f("publication_year")
             change = catalogue.BatchChange(
-                location=f("location"), status=f("status"), acquired_from=f("acquired_from"),
-                publisher=f("publisher"), series_name=f("series_name"),
-                series_kind=request.form.get("series_kind", "narrative"),
+                **{n: f(n) for n in catalogue.BATCH_COPY_FIELDS},
+                **{n: f(n) for n in catalogue.BATCH_EDITION_FIELDS if n != "publication_year"},
+                publication_year=int(year) if year and year.isdigit() else None,
+                people_role=request.form.get("people_role", "author"),
+                people_add=f("people_add"), people_remove=f("people_remove"),
+                series_name=f("series_name"), series_kind=request.form.get("series_kind", "narrative"),
                 remove_from_series=request.form.get("remove_from_series") == "1",
                 set_code=f("set_code"), remove_from_set=request.form.get("remove_from_set") == "1")
             if change.is_empty():
@@ -244,7 +248,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
                     return redirect(request.form.get("back") or url_for("library"))
         return render_template("batch.html", books=books, hints=suggestions(),
                                back=request.values.get("back") or url_for("library"),
-                               statuses=catalogue.BATCH_STATUSES)
+                               statuses=STATUSES, conditions=CONDITIONS, formats=FORMATS,
+                               roles=list(catalogue.PEOPLE_ROLES))
 
     @app.get("/authors")
     def authors_index():
