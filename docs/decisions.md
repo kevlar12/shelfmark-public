@@ -126,6 +126,22 @@ series and box set. People: pick a role, then add a name, remove one, or both to
 with the other in its place in the credits (only on books that credit it). Per-book fields
 (title, ISBN, pages, price, notes) are left out. A set's page links to batch edit for its books.
 
+### D22 – The National Library of Scotland as a third source, and title search
+NLS gets a legal deposit copy of UK books and its catalogue includes the BNB. Its Z39.50
+server is open (no login); BNB records may be downloaded one by one for non-commercial
+cataloguing. Library Hub Discover was tried first but sits behind a Cloudflare bot check;
+the British Library's own Z39.50 needs registration, and the open BNB site has no API yet.
+- ISBN lookup asks NLS after Open Library and Google, for fields still empty. NLS mostly
+  adds first-published year, series, edition statement, pages and subtitle.
+- "Find work by title" on the form fills only empty work-level fields (authors, subtitle,
+  first published, original language, series), merged across all editions found.
+  For books whose own edition is not catalogued, such as small-press limited editions.
+- Looked-up names use the catalogue's existing spelling when one matches
+  ('J. R. R. Tolkien' -> 'J.R.R. Tolkien', 'Malazan book of the fallen' -> 'Malazan Book of the Fallen').
+- English titles from library records (sentence case) get title case.
+- Needs `yaz` in the Docker image. SHELFMARK_NLS=off switches it off.
+Parked: reading the imprint page with OCR; importing a record file downloaded by hand.
+
 ## Open questions
 
 ### Q3 – Labels

@@ -1,0 +1,73 @@
+<script>
+  // "Find work by title": ask /find-work, list the matching works, and on a tap fill
+  // only the work-level fields that are still empty. Nothing you typed is replaced.
+  (function () {
+    var button = document.getElementById('findwork');
+    var out = document.getElementById('findwork-results');
+    if (!button) return;
+    var FIELDS = ['subtitle', 'authors', 'translators', 'first_published_year',
+                  'original_language', 'story_series', 'story_number'];
+
+    function text(tag, cls, content) {
+      var el = document.createElement(tag);
+      if (cls) el.className = cls;
+      el.textContent = content;
+      return el;
+    }
+
+    function fill(work) {
+      var filled = [];
+      FIELDS.forEach(function (name) {
+        var input = document.getElementById(name);
+        var value = work[name];
+        if (!input || value === undefined || value === null || input.value.trim() !== '') return;
+        input.value = Array.isArray(value) ? value.join('\n') : String(value);
+        filled.push(input.labels && input.labels[0] ? input.labels[0].textContent.replace(/\s*\(.*$/, '') : name);
+      });
+      out.innerHTML = '';
+      out.appendChild(text('p', 'note', filled.length
+        ? 'Filled: ' + filled.join(', ') + '. Please check.'
+        : 'Nothing to fill: those fields already have values.'));
+    }
+
+    button.addEventListener('click', function () {
+      var title = document.getElementById('title').value.trim();
+      var authors = (document.getElementById('authors') || {}).value || '';
+      var author = authors.split('\n')[0].trim().split(' ').pop();   // a surname narrows the search
+      out.innerHTML = '';
+      out.appendChild(text('p', 'muted', 'Searching…'));
+      button.disabled = true;
+      fetch('{{ url_for("find_work") }}?' + new URLSearchParams({ title: title, author: author }))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          out.innerHTML = '';
+          if (data.error) out.appendChild(text('p', 'muted', data.error));
+          var list = document.createElement('ul');
+          list.className = 'members';
+          (data.works || []).forEach(function (w) {
+            var li = document.createElement('li');
+            var label = document.createElement('span');
+            label.className = 'grow';
+            label.appendChild(text('strong', '', w.title + (w.subtitle ? ': ' + w.subtitle : '')));
+            var bits = [(w.authors || []).join(', ')];
+            if (w.first_published_year) bits.push('first published ' + w.first_published_year);
+            if (w.story_series) bits.push(w.story_series + (w.story_number ? ' #' + w.story_number : ''));
+            label.appendChild(document.createElement('br'));
+            label.appendChild(text('span', 'muted', bits.filter(Boolean).join(' · ')));
+            if (w.seen_in) {
+              label.appendChild(document.createElement('br'));
+              label.appendChild(text('span', 'muted', 'Record for: ' + w.seen_in));
+            }
+            var use = text('button', 'secondary small', 'Use');
+            use.type = 'button';
+            use.addEventListener('click', function () { fill(w); });
+            li.append(label, use);
+            list.appendChild(li);
+          });
+          out.appendChild(list);
+        })
+        .catch(function () { out.innerHTML = ''; out.appendChild(text('p', 'muted', 'The search failed.')); })
+        .finally(function () { button.disabled = false; });
+    });
+  })();
+</script>

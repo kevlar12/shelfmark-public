@@ -57,7 +57,7 @@ def test_upgrade_from_version_2_keeps_photos(tmp_path):
         copy = conn.execute("INSERT INTO copy (copy_code, edition_id) VALUES ('B000001', ?)", (ed,)).lastrowid
         conn.execute("INSERT INTO image (copy_id, view, path, sha256) VALUES (?, 'front', 'B000001/front.jpg', 'x')",
                      (copy,))
-    assert db.migrate(conn) == ["0003_box_sets.sql"]
+    assert db.migrate(conn) == ["0003_box_sets.sql", "0004_nls_source.sql"]
     assert [tuple(r) for r in conn.execute("SELECT copy_id, set_id, view, path FROM image")] == \
         [(copy, None, "front", "B000001/front.jpg")]
     assert load_book(conn, "B000001")["photos"] == {"front": "B000001/front.jpg"}

@@ -149,3 +149,63 @@ def test_existing_series_are_offered_in_the_right_box(client):
     assert 'data-suggest="story_series"' in page and 'data-suggest="publisher_series"' in page
     assert '"publisher_series": ["SF Masterworks"]' in page
     assert '"story_series": ["Book of the New Sun"]' in page
+
+
+# ---------------------------------------------------------------- NLS: third source and title search
+
+class FakeNls:
+    """Stands in for shelfmark.core.nls in the web app."""
+    def __init__(self, isbn_records=(), title_records=()):
+        self.isbn_records, self.title_records, self.asked = list(isbn_records), list(title_records), []
+
+    def by_isbn(self, isbn13):
+        self.asked.append(("isbn", isbn13))
+        return self.isbn_records
+
+    def find_works(self, title, author=None):
+        self.asked.append(("title", title, author))
+        return self.title_records
+
+
+def gardens():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_nls import DATA, records_from_yaz_text
+    return records_from_yaz_text((DATA / "nls_gardens_of_the_moon.txt").read_text())
+
+
+def test_nls_used_in_lookup_when_given(tmp_path):
+    fake = FakeNls(isbn_records=[gardens()[1]])
+    app = create_app(tmp_path, lookup_client=fake_lookup_client(), nls=fake)
+    page = start(app.test_client(), isbn=ISBN).get_data(as_text=True)
+    assert ("isbn", ISBN) in fake.asked
+    assert 'value="1999"' in page and "Malazan Book of the Fallen" in page
+
+
+def test_nls_off_in_tests_by_default(client):
+    page = start(client, isbn=ISBN).get_data(as_text=True)
+    assert "nls" not in page.lower().split("pre-filled from")[-1][:60]
+
+
+def test_find_work_route(tmp_path):
+    fake = FakeNls(title_records=gardens())
+    app = create_app(tmp_path, lookup_client=fake_lookup_client(), nls=fake)
+    c = app.test_client()
+    data = c.get("/find-work?title=gardens of the moon&author=Erikson").get_json()
+    assert fake.asked == [("title", "gardens of the moon", "Erikson")]
+    assert [w["title"] for w in data["works"]] == ["Gardens of the Moon"]
+    first = data["works"][0]
+    assert first["authors"] == ["Steven Erikson"] and first["first_published_year"] == 1999
+    assert "publisher" not in first and data["error"] is None
+    assert c.get("/find-work?title=x").get_json()["error"] == "Type a title first."
+
+
+def test_find_work_reports_problems(client):
+    data = client.get("/find-work?title=gardens").get_json()
+    assert data["works"] == [] and "switched off" in data["error"]
+
+
+def test_form_has_find_work_button(client):
+    page = start(client).get_data(as_text=True)
+    assert 'id="findwork"' in page and "/find-work" in page
