@@ -304,9 +304,11 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
 
 
 def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: BookInput,
-                uploads: dict[str, Upload] | None = None) -> None:
+                uploads: dict[str, Upload] | None = None, sources: dict[str, int] | None = None) -> None:
     """Change a copy, its edition and its work. Photos given in `uploads` replace the old ones.
 
+    Provenance changes only for fields whose value changed: to the lookup record in
+    `sources` if given (see refill.py), otherwise to 'manual'.
     Note: edition and work are shared by all copies of that edition.
     """
     row = conn.execute("SELECT c.copy_id, e.edition_id, e.work_id FROM copy c "
@@ -314,6 +316,13 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
     if row is None:
         raise KeyError(copy_code)
     copy_id, edition_id, work_id = row
+    sources = sources or {}
+    before = {
+        "edition": dict(conn.execute(f"SELECT {', '.join(EDITION_FIELDS)} FROM edition WHERE edition_id = ?",
+                                     (edition_id,)).fetchone()),
+        "work": dict(conn.execute(f"SELECT {', '.join(WORK_FIELDS)} FROM work WHERE work_id = ?",
+                                  (work_id,)).fetchone()),
+    }
     with conn:
         conn.execute(f"UPDATE work SET title = ?, {', '.join(f'{n} = ?' for n in WORK_FIELDS)}, "
                      "updated_at = datetime('now') WHERE work_id = ?",
@@ -332,8 +341,9 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
         manual_id = conn.execute(
             "INSERT INTO source_record (source, query_isbn13, found) VALUES ('manual', ?, 1)",
             (book.isbn13,)).lastrowid
-        _record_provenance(conn, "edition", edition_id, book, EDITION_FIELDS, {}, manual_id)
-        _record_provenance(conn, "work", work_id, book, WORK_FIELDS, {}, manual_id)
+        for entity, entity_id, names in (("edition", edition_id, EDITION_FIELDS), ("work", work_id, WORK_FIELDS)):
+            changed = tuple(n for n in names if getattr(book, n) != before[entity][n])
+            _record_provenance(conn, entity, entity_id, book, changed, sources, manual_id)
         _save_photos(conn, paths, copy_id, copy_code, uploads or {})
         prune_orphans(conn)
 

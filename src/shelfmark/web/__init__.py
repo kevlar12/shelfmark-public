@@ -21,7 +21,7 @@ from pathlib import Path
 from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 from shelfmark.config import get_paths
-from shelfmark.core import catalogue, db, isbn as isbn_tools
+from shelfmark.core import catalogue, db, isbn as isbn_tools, refill
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core.lookup import lookup, match_existing
@@ -393,6 +393,37 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None)
         shutil.rmtree(folder, ignore_errors=True)
         flash(f"Saved as {code}.")
         return redirect(url_for("book_page", code=code))
+
+    @app.get("/lookup-again")
+    def lookup_again():
+        """Look selected books up again, and show what could be filled or disagrees."""
+        codes = request.args.getlist("code")
+        if not codes:
+            flash("No books selected.")
+            return redirect(url_for("library"))
+        refresh = request.args.get("refresh") == "1"
+        results = refill.review(conn(), codes, client=app.config["LOOKUP_CLIENT"],
+                                nls_isbn=app.config["NLS"].by_isbn, refresh=refresh)
+        return render_template("lookup_again.html", results=results, refresh=refresh,
+                               more=max(0, len(codes) - refill.MAX_BOOKS),
+                               back=request.args.get("back") or url_for("library"),
+                               again=url_for("lookup_again", code=codes, back=request.args.get("back"), refresh="1"))
+
+    @app.post("/lookup-again")
+    def lookup_again_apply():
+        changed_books = changed_fields = 0
+        for code in request.form.getlist("code"):
+            try:
+                found = json.loads(request.form.get(f"found:{code}") or "{}")
+            except ValueError:
+                continue
+            n = refill.apply(conn(), paths, code, request.form.getlist(f"use:{code}"),
+                             found.get("values", {}), {k: int(v) for k, v in found.get("sources", {}).items()})
+            changed_books += bool(n)
+            changed_fields += n
+        flash(f"Updated {changed_fields} field{'s' if changed_fields != 1 else ''} on "
+              f"{changed_books} book{'s' if changed_books != 1 else ''}." if changed_fields else "Nothing changed.")
+        return redirect(request.form.get("back") or url_for("library"))
 
     @app.get("/find-work")
     def find_work():

@@ -32,6 +32,7 @@
 
 <div class="actions">
   <a class="button" href="{{ url_for('edit', code=book.copy_code) }}">Edit</a>
+  {% if book.isbn13 %}<a class="button secondary" href="{{ url_for('lookup_again', code=book.copy_code, back=url_for('book_page', code=book.copy_code)) }}">Look up again</a>{% endif %}
   <form method="post" action="{{ url_for('delete', code=book.copy_code) }}"
         onsubmit="return confirm('Delete {{ book.copy_code }} and its photos?');">
     <button class="danger" type="submit">Delete</button>

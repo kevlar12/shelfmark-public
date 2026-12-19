@@ -142,6 +142,16 @@ the British Library's own Z39.50 needs registration, and the open BNB site has n
 - Needs `yaz` in the Docker image. SHELFMARK_NLS=off switches it off.
 Parked: reading the imprint page with OCR; importing a record file downloaded by hand.
 
+### D23 – Look up again, with conflicts decided by hand
+Books already in the catalogue can be looked up again: from a book's page, a box set's
+page, or a selection in the library (up to 25 at a time). The review page lists, per book:
+missing fields that were found (ticked) and found values that differ from mine
+("differs", not ticked: mine is kept unless I tick the found one). Differences only in
+capitals, spacing or punctuation are ignored. Saved answers are reused unless I ask the
+services again. Filled fields record the lookup as their source.
+Fix made along the way: saving a book now changes provenance only for fields whose value
+changed; before, every save marked every field as manual.
+
 ## Open questions
 
 ### Q3 – Labels
