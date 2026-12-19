@@ -152,6 +152,14 @@ services again. Filled fields record the lookup as their source.
 Fix made along the way: saving a book now changes provenance only for fields whose value
 changed; before, every save marked every field as manual.
 
+### D24 – Export as CSV or JSON, with chosen columns
+"Export" above the library list exports the books shown (all, or the current search and
+filters); "Export" in Select mode exports a selection. The export page offers CSV or
+JSON, the form's fields as columns (a default set ticked; Defaults / All / None), the
+separator for lists, and an Excel-friendly option (a byte-order mark, so accents survive).
+The last choices are remembered in the browser, not on the server: one device, no setup.
+Columns always come out in the form's order.
+
 ## Open questions
 
 ### Q3 – Labels
