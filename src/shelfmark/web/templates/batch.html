@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Edit {{ books|length }} books · shelfmark{% endblock %}
 {% block content %}
+{% macro keep() %}<option value="">(leave as it is)</option>{% endmacro %}
 <h1>Edit {{ books|length }} book{{ "s" if books|length != 1 }}</h1>
 <details class="chosen">
   <summary>Show the books</summary>
@@ -10,15 +11,42 @@
 <form method="post">
   {% for b in books %}<input type="hidden" name="code" value="{{ b.copy_code }}">{% endfor %}
   <input type="hidden" name="back" value="{{ back }}">
+
+  <h2>My copies</h2>
   <div class="row">
     <div><label for="location">Location</label><input id="location" name="location" data-suggest="locations" autocomplete="off"></div>
     <div><label for="status">Status</label>
-      <select id="status" name="status">
-        <option value="">(leave as it is)</option>
-        {% for s in statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
-      </select></div>
-    <div><label for="acquired_from">Acquired from</label><input id="acquired_from" name="acquired_from" autocomplete="off"></div>
+      <select id="status" name="status">{{ keep() }}{% for s in statuses %}<option value="{{ s }}">{{ s|label }}</option>{% endfor %}</select></div>
+    <div><label for="condition">Condition</label>
+      <select id="condition" name="condition">{{ keep() }}{% for c in conditions %}<option value="{{ c }}">{{ c|label }}</option>{% endfor %}</select></div>
+    <div><label for="acquired_from">Bought from</label><input id="acquired_from" name="acquired_from" autocomplete="off"></div>
+    <div><label for="acquired_date">When (e.g. 2021 or 2021-04)</label><input id="acquired_date" name="acquired_date" autocomplete="off"></div>
+  </div>
+  <p class="muted">Books in a box set use the set's location; change it on the set's page.</p>
+
+  <h2>Edition</h2>
+  <div class="row">
     <div><label for="publisher">Publisher</label><input id="publisher" name="publisher" data-suggest="publishers" autocomplete="off"></div>
+    <div><label for="imprint">Imprint</label><input id="imprint" name="imprint" autocomplete="off"></div>
+    <div><label for="publication_year">Year</label><input id="publication_year" name="publication_year" inputmode="numeric"></div>
+    <div><label for="language">Language (e.g. eng, por)</label><input id="language" name="language" autocomplete="off"></div>
+    <div><label for="format">Format</label>
+      <select id="format" name="format">{{ keep() }}{% for x in formats %}<option value="{{ x }}">{{ x|label }}</option>{% endfor %}</select></div>
+    <div><label for="edition_statement">Edition statement</label><input id="edition_statement" name="edition_statement" autocomplete="off"></div>
+  </div>
+
+  <h2>People</h2>
+  <div class="row">
+    <div><label for="people_role">Role</label>
+      <select id="people_role" name="people_role">{% for r in roles %}<option value="{{ r }}">{{ r|label }}</option>{% endfor %}</select></div>
+    <div><label for="people_add">Add</label><input id="people_add" name="people_add" data-suggest="people" autocomplete="off" placeholder="e.g. Alan Lee"></div>
+    <div><label for="people_remove">Remove</label><input id="people_remove" name="people_remove" data-suggest="people" autocomplete="off"></div>
+  </div>
+  <p class="muted">Fill both to replace one name with the other, in the same place in the credits
+  (only on books that credit the removed name). Added names go after the existing ones.</p>
+
+  <h2>Series</h2>
+  <div class="row">
     <div><label for="series_name">Move to series</label><input id="series_name" name="series_name" data-suggest="series" autocomplete="off"></div>
     <div><label for="series_kind">Kind</label>
       <select id="series_kind" name="series_kind">
@@ -28,11 +56,13 @@
   </div>
   <p class="muted">Moving to a series keeps each book's number.</p>
   <label class="check"><input type="checkbox" name="remove_from_series" value="1"> Remove these books from their series of the kind above</label>
+
+  <h2>Box set</h2>
   <div class="row">
     <div><label for="set_code">Put in box set</label><input id="set_code" name="set_code" data-suggest="sets" autocomplete="off"></div>
   </div>
   <label class="check"><input type="checkbox" name="remove_from_set" value="1"> Take these books out of their box set</label>
-  <p class="muted">Books in a box set use the set's location; change it on the set's page.</p>
+
   <div class="actions">
     <button type="submit">Apply to {{ books|length }} book{{ "s" if books|length != 1 }}</button>
     <a class="button secondary" href="{{ back }}">Cancel</a>

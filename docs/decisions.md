@@ -119,6 +119,13 @@ its own ISBN and photos, and because a series is needed for the books' own order
 The book form now has a story series and a publisher series, both optional, instead of one
 series with a kind. Illustrators attach to the edition, like translators.
 
+### D21 – Batch edit covers what books share
+Batch edit groups fields like the book form: my copies (location, status, condition, bought
+from, when), edition (publisher, imprint, year, language, format, edition statement), people,
+series and box set. People: pick a role, then add a name, remove one, or both to replace one
+with the other in its place in the credits (only on books that credit it). Per-book fields
+(title, ISBN, pages, price, notes) are left out. A set's page links to batch edit for its books.
+
 ## Open questions
 
 ### Q3 – Labels

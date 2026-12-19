@@ -35,7 +35,10 @@
   </li>
   {% endfor %}
 </ul>
-<button type="submit" form="order" class="secondary">Save order</button>
+<div class="actions" style="margin-top:.6rem">
+  <button type="submit" form="order" class="secondary">Save order</button>
+  <a class="button secondary" href="{{ url_for('batch', code=box.books|map(attribute='copy_code')|list, back=url_for('set_page', code=box.set_code)) }}">Edit all books in this set</a>
+</div>
 {% else %}
 <p class="muted">No books in this set yet.</p>
 {% endif %}
