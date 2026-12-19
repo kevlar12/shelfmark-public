@@ -74,12 +74,13 @@ def lookup_cmd(
 
     paths = get_paths(data_dir)
     with db.connect(paths.db) as conn:
-        result = lookup(conn, code, refresh=refresh)
+        from shelfmark.core import nls
+        result = lookup(conn, code, refresh=refresh, nls_isbn=nls.by_isbn)
         names = dict(conn.execute("SELECT record_id, source FROM source_record").fetchall())
     typer.echo(f"ISBN {code} — found in: {', '.join(result.found_in) or 'nowhere'}")
     for name, value in result.values.items():
         shown = ", ".join(value) if isinstance(value, list) else value
-        typer.echo(f"  {name:<17}{shown}   [{names[result.sources[name]]}]")
+        typer.echo(f"  {name:<22}{shown}   [{names[result.sources[name]]}]")
     for error in result.errors:
         typer.echo(f"  problem: {error}")
 

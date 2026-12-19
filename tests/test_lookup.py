@@ -123,3 +123,68 @@ def test_google_api_key_is_used_but_not_stored(conn, monkeypatch):
     assert any("key=secret123" in u for u in seen)
     stored = [r[0] for r in conn.execute("SELECT request_url FROM source_record")]
     assert not any("secret123" in u for u in stored)
+
+
+# ---------------------------------------------------------------- NLS, the third source
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+from test_nls import DATA, records_from_yaz_text          # noqa: E402
+
+from shelfmark.core import nls                             # noqa: E402
+
+GARDENS = records_from_yaz_text((DATA / "nls_gardens_of_the_moon.txt").read_text())
+
+
+def test_nls_fills_what_the_others_lack(conn):
+    calls = []
+    result = lookup(conn, ISBN, client=fake_client({"openlibrary": OPEN_LIBRARY_FOUND, "googlebooks": GOOGLE_FOUND}),
+                    nls_isbn=lambda isbn: calls.append(isbn) or [GARDENS[1]])
+    assert calls == [ISBN]
+    assert result.values["title"] == "Consider Phlebas"              # Open Library still first
+    assert result.values["first_published_year"] == 1999              # only NLS has these
+    assert result.values["story_series"] == "Malazan Book of the Fallen"
+    assert result.found_in == ["openlibrary", "googlebooks", "nls"]
+    row = conn.execute("SELECT source, found, raw_json FROM source_record WHERE record_id = ?",
+                       (result.sources["first_published_year"],)).fetchone()
+    assert row[0] == "nls" and row[1] == 1 and "Erikson" in row[2]
+
+
+def test_nls_alone(conn):
+    result = lookup(conn, ISBN, client=fake_client(NOT_FOUND), nls_isbn=lambda isbn: [GARDENS[0]])
+    assert result.values["title"] == "Gardens of the Moon" and result.values["pages"] == 523
+    assert result.found_in == ["nls"]
+
+
+def test_nls_is_cached_and_errors_reported(conn):
+    calls = []
+    def flaky(isbn):
+        calls.append(isbn)
+        raise nls.NlsError("could not connect")
+    result = lookup(conn, ISBN, client=fake_client(NOT_FOUND), nls_isbn=flaky)
+    assert result.errors == ["nls: could not connect"]
+    lookup(conn, ISBN, client=fake_client(NOT_FOUND), nls_isbn=lambda isbn: calls.append(isbn) or [GARDENS[0]])
+    found = lookup(conn, ISBN, client=fake_client(NOT_FOUND), nls_isbn=lambda isbn: calls.append(isbn) or [])
+    assert len(calls) == 2                                            # the third used the cache
+    assert found.values["title"] == "Gardens of the Moon"
+
+
+def test_nls_skipped_when_not_given(conn):
+    result = lookup(conn, ISBN, client=fake_client(NOT_FOUND))
+    assert "nls" not in result.found_in
+
+
+def test_lookup_uses_existing_spellings(conn):
+    from shelfmark.config import get_paths
+    from shelfmark.core.catalogue import BookInput, save_book
+    paths = get_paths(Path(conn.execute("PRAGMA database_list").fetchone()[2]).parent)
+    paths.ensure_folders()
+    save_book(conn, paths, BookInput(title="Deadhouse Gates", authors=["Steven Erikson"],
+                                     story_series="Malazan Book of the Fallen", publisher="Bantam Press"))
+    from shelfmark.core.lookup import match_existing
+    out = match_existing(conn, {"authors": ["Erikson, Steven", "Steven  Erikson"], "story_series": "Malazan book of the fallen",
+                                "publisher": "BANTAM PRESS"})
+    assert out["authors"][1] == "Steven Erikson"
+    assert out["story_series"] == "Malazan Book of the Fallen" and out["publisher"] == "Bantam Press"
+    assert match_existing(conn, {"authors": ["J. R. R. Tolkien"]})["authors"] == ["J. R. R. Tolkien"]

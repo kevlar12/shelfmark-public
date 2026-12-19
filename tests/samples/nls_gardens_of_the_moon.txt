@@ -1,0 +1,92 @@
+[44NLS_INST]Record type: USmarc
+00535nam a2200181Ka 4500
+001 9910180583804341
+005 19991101090406.0
+008 990614s1999    enkb          000 1 eng d
+016 00 $a 100=NOTNAL
+020    $a 0593044703 $b m
+035    $9 2785-96260
+035    $a (StEdNL)1018058-nlsdb-Voyager
+040    $a StEdNL
+100 1  $a Erikson, Steven.
+245 10 $a Gardens of the moon : $b a tale of the Malazan book of the fallen / $c Steven Erikson.
+260    $a London : $b Bantam Press, $c 1999.
+300    $a xiv, 523 p. : $b maps ; $c 24 cm.
+956    $a NLS
+
+[44NLS_INST]Record type: USmarc
+00733cam a2200229 a 4500
+001 9943210093804341
+005 20190711131120.0
+008 091118t20091999enkb          000 1 eng c
+020    $a 9780593065068
+035    $a 4321009
+035    $a (StEdNL)4321009-nlsdb-Voyager
+040    $a StEdNL $b eng $c StEdNL
+042    $a ukscp
+100 1  $a Erikson, Steven.
+245 10 $a Gardens of the moon : $b a tale of the Malazan book of the fallen / $c Steven Erikson.
+250    $a 10th anniversary ed.
+260    $a London : $b Bantam Press, $c 2009, c1999.
+300    $a xvii, 523 p. : $b maps ; $c 24 cm.
+490 1  $a Malazan book of the fallen
+500    $a Originally published: 1999.
+800 1  $a Erikson, Steven. $t Malazan book of the fallen
+919    $a SCP
+
+[44NLS_INST]Record type: USmarc
+00861nam a22002778a 4500
+001 9966102823804341
+005 20160419104236.0
+008 071004t20071999enk           000 f eng d
+015    $a GBA786241 $2 bnb
+020    $a 9780553819571 (pbk.) : $c £7.99
+020    $a 0553819577 (pbk.) : $c £7.99
+035    $a (Uk)014199838
+035    $a (StEdNL)6610282-nlsdb-Voyager
+040    $a StDuBDS $b eng $c StDuBDS
+082 04 $a 813.6 $2 22
+100 1  $a Erikson, Steven.
+245 10 $a Gardens of the moon / $c Steven Erikson.
+250    $a Special ed.
+260    $a London : $b Bantam Books, $c [2007?], c1999.
+300    $a 1 v. ; $c 18 cm.
+336    $a text $2 rdacontent
+337    $a unmediated $2 rdamedia
+338    $a volume $2 rdacarrier
+490 1  $a The Malazan book of the fallen
+500    $a Originally published: 1999.
+800 1  $a Erikson, Steven. $t Malazan book of the fallen.
+
+[44NLS_INST]Record type: USmarc
+01868aam a22004211a 4500
+001 99116519641904341
+005 20250814214130.0
+006 m    ||  d |
+007 cr |||||||||||
+008 110307s2000    enkb   eo     000 1 eng d
+015    $a GBB7G7877 $2 bnb
+020    $a 9781409083108 $q (electronic bk.)
+020    $a 1409083101 $q (electronic bk.)
+020    $z 0553819577
+020    $z 9780553819571
+035    $a oai:ldls.org.uk:018504796
+035    $a (Uk)018504796
+037    $a TheRandomHouseGroup146265 $b Ingram Content Group
+040    $a TEFOD $b eng $c TEFOD $d OCLCQ $d OCLCO $d OCLCF $d OCLCO $d TEFOD $d OCLCQ $d Uk $d StEdNL
+042    $a ukblsr
+100 1  $a Erikson, Steven.
+245 10 $a Gardens of the moon : $b a tale of the Malazan book of the fallen / $c Steven Erikson.
+260    $a London ; $a Toronto : $b Transworld, $c 2000, ©1999.
+300    $a 1 online resource (xxvi, 728 pages) : $b maps.
+336    $a text $2 rdacontent
+337    $a computer $2 rdamedia
+338    $a online resource $2 rdacarrier
+490 1  $a Malazan Book of the Fallen
+540    $a Restricted: Printing from this resource is governed by The Legal Deposit Libraries (Non-Print Works) Regulations (UK) and UK copyright law currently in force. $5 Uk
+650  7 $a Modern & contemporary fiction (post c 1945) $2 bicssc
+650  7 $a Imaginary wars and battles. $2 fast $0 (OCoLC)fst00967580
+650  0 $a Imaginary wars and battles $v Fiction.
+655  4 $a Electronic books.
+655  7 $a Fiction. $2 fast $0 (OCoLC)fst01423787
+800 1  $a Erikson, Steven. $t Malazan book of the fallen.

@@ -33,6 +33,11 @@
   <h2>Book</h2>
   <label for="title">Title *</label>
   <input id="title" name="title" value="{{ book.title or '' }}" required>
+  <div class="findwork">
+    <button type="button" class="secondary small" id="findwork">Find work by title</button>
+    <span class="muted">Fills empty author, subtitle, first-published and series fields from library records.</span>
+    <div id="findwork-results"></div>
+  </div>
   <label for="subtitle">Subtitle</label>
   <input id="subtitle" name="subtitle" value="{{ book.subtitle or '' }}">
   <div class="row">
@@ -108,4 +113,5 @@
 <script id="hints" type="application/json">{{ hints|tojson }}</script>
 {% include "_pick.js.html" %}
 {% include "_suggest.js.html" %}
+{% include "_findwork.js.html" %}
 {% endblock %}

@@ -35,9 +35,9 @@ def env(tmp_path):
     conn.close()
 
 
-def test_schema_is_at_version_3(env):
+def test_schema_is_at_version_4(env):
     conn, _ = env
-    assert db.schema_version(conn) == 3
+    assert db.schema_version(conn) == 4
 
 
 def test_photo_is_resized_upright_and_stripped(tmp_path):

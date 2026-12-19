@@ -1,6 +1,7 @@
 """Look up book details by ISBN, to pre-fill the form.
 
-Order: Open Library first, then Google Books for any fields still empty.
+Order: Open Library first, then Google Books, then the National Library of Scotland
+(see nls.py) for any fields still empty.
 Every response is stored raw in source_record (found or not), so values can be
 traced and re-parsed later without asking again. A cached response is reused
 unless refresh=True. Lookups never raise: if a service is down, the form simply
@@ -23,8 +24,9 @@ OPEN_LIBRARY = "https://openlibrary.org/api/books"
 GOOGLE_BOOKS = "https://www.googleapis.com/books/v1/volumes"
 TIMEOUT = 10.0  # seconds
 
-# Form fields a lookup can fill.
-FIELDS = ("title", "subtitle", "authors", "publisher", "publication_year", "pages", "language")
+# Form fields a lookup can fill. The last ones usually come only from NLS.
+FIELDS = ("title", "subtitle", "authors", "publisher", "publication_year", "pages", "language",
+          "first_published_year", "edition_statement", "story_series")
 
 # Google gives 2-letter language codes; the catalogue uses 3-letter ISO 639-3 codes.
 LANGUAGE_CODES = {"en": "eng", "pt": "por", "es": "spa", "fr": "fra", "de": "deu",
@@ -125,9 +127,77 @@ def _fetch(conn, client: httpx.Client, source: str, url: str, params: dict, isbn
     return record_id, raw, error
 
 
+def _empty(value) -> bool:
+    return value in (None, "", [])
+
+
+def _ask_nls(conn, isbn13: str, nls_isbn, refresh: bool, result: LookupResult) -> None:
+    """The third source: MARC records from NLS, stored raw like the others."""
+    from shelfmark.core import nls
+    cached = None if refresh else _cached(conn, "nls", isbn13)
+    if cached:
+        record_id, data = cached
+    else:
+        try:
+            records, status, error = nls_isbn(isbn13), 200, None
+        except nls.NlsError as exc:
+            records, status, error = [], None, f"nls: {exc}"
+        data = nls.as_json(records) if status == 200 else None
+        with conn:
+            record_id = conn.execute(
+                "INSERT INTO source_record (source, query_isbn13, request_url, http_status, found, raw_json) "
+                "VALUES ('nls', ?, ?, ?, 0, ?)",
+                (isbn13, f"z3950://{nls.SERVER}?isbn={isbn13}", status,
+                 json.dumps(data, ensure_ascii=False) if data is not None else None)).lastrowid
+        if error:
+            result.errors.append(error)
+    records = nls.from_json(data or [])
+    if not records:
+        return
+    result.found_in.append("nls")
+    with conn:
+        conn.execute("UPDATE source_record SET found = 1 WHERE record_id = ?", (record_id,))
+    for name, value in nls.to_values(records[0]).items():
+        if not _empty(value) and _empty(result.values.get(name)):
+            result.values[name] = value
+            result.sources[name] = record_id
+
+
+def _key(name: str) -> str:
+    """For matching spellings: 'J. R. R. Tolkien' and 'J.R.R. Tolkien' give the same key."""
+    from shelfmark.core.db import fold
+    return re.sub(r"[\s.,'’-]", "", fold(name))
+
+
+def match_existing(conn: sqlite3.Connection, values: dict) -> dict:
+    """Use the spellings already in the catalogue for people, series and publishers.
+
+    A library record may say 'J. R. R. Tolkien' or 'Malazan book of the fallen';
+    if the catalogue already has 'J.R.R. Tolkien' or 'Malazan Book of the Fallen', use those.
+    """
+    def known(sql):
+        return {_key(r[0]): r[0] for r in conn.execute(sql) if r[0]}
+    people = known("SELECT name FROM contributor")
+    series = known("SELECT name FROM series")
+    publishers = known("SELECT DISTINCT publisher FROM edition")
+    out = dict(values)
+    for name in ("authors", "translators", "illustrators"):
+        if out.get(name):
+            out[name] = [people.get(_key(p), p) for p in out[name]]
+    for name in ("story_series", "publisher_series"):
+        if out.get(name):
+            out[name] = series.get(_key(out[name]), out[name])
+    if out.get("publisher"):
+        out["publisher"] = publishers.get(_key(out["publisher"]), out["publisher"])
+    return out
+
+
 def lookup(conn: sqlite3.Connection, isbn13: str, client: httpx.Client | None = None,
-           refresh: bool = False) -> LookupResult:
-    """Look up one ISBN. Fills each field from the first service that has it."""
+           refresh: bool = False, nls_isbn=None) -> LookupResult:
+    """Look up one ISBN. Fills each field from the first service that has it.
+
+    nls_isbn: a function isbn13 -> MARC records (nls.by_isbn), or None to skip NLS.
+    """
     result = LookupResult()
     own_client = client is None
     client = client or httpx.Client(timeout=TIMEOUT, follow_redirects=True,
@@ -153,7 +223,10 @@ def lookup(conn: sqlite3.Connection, isbn13: str, client: httpx.Client | None = 
                 if value not in (None, "", []) and result.values.get(name) in (None, "", []):
                     result.values[name] = value
                     result.sources[name] = record_id
+        if nls_isbn is not None and any(_empty(result.values.get(f)) for f in FIELDS):
+            _ask_nls(conn, isbn13, nls_isbn, refresh, result)
     finally:
         if own_client:
             client.close()
+    result.values = match_existing(conn, result.values)
     return result

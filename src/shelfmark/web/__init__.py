@@ -12,17 +12,19 @@ Routes stay thin: the work is done in shelfmark.core.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import shutil
 import time
 from pathlib import Path
 
-from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for
+from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 from shelfmark.config import get_paths
 from shelfmark.core import catalogue, db, isbn as isbn_tools
 from shelfmark.core.barcode import decode
-from shelfmark.core.lookup import lookup
+from shelfmark.core import nls as nls_module
+from shelfmark.core.lookup import lookup, match_existing
 from shelfmark.core.photos import VIEWS, open_upright, prepare
 
 REQUIRED_VIEWS = ("front", "back")
@@ -39,12 +41,28 @@ LABELS = {"isbn13": "ISBN", "very_good": "Very good", "mass_market": "Mass-marke
 VIEW_LABELS = {"imprint": "Imprint page", "barcode": "Barcode close-up"}
 
 
-def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
+class NoNls:
+    """NLS switched off: no third source, and title search says so."""
+    by_isbn = None
+
+    @staticmethod
+    def find_works(title, author=None):
+        raise nls_module.NlsError("the NLS catalogue is switched off")
+
+
+def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None) -> Flask:
+    """nls: the NLS catalogue (shelfmark.core.nls, or a fake in tests).
+
+    It is used by default, unless SHELFMARK_NLS=off, or a test passes a fake lookup client
+    without a fake NLS (so tests never reach the real catalogue).
+    """
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=secrets.token_hex(16),        # only used for flash messages
         MAX_CONTENT_LENGTH=150 * 1024 * 1024,    # five photos from a good camera
         LOOKUP_CLIENT=lookup_client,             # tests pass a fake one
+        NLS=nls or (NoNls if lookup_client is not None or os.environ.get("SHELFMARK_NLS", "on") == "off"
+                    else nls_module),
     )
     paths = get_paths(data_dir)
     paths.ensure_folders()
@@ -322,7 +340,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
 
         if code:
             book["isbn13"] = code
-            result = lookup(conn(), code, client=app.config["LOOKUP_CLIENT"])
+            result = lookup(conn(), code, client=app.config["LOOKUP_CLIENT"],
+                            nls_isbn=app.config["NLS"].by_isbn)
             book.update(result.values)
             sources = result.sources
             if result.found_in:
@@ -374,6 +393,19 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
         shutil.rmtree(folder, ignore_errors=True)
         flash(f"Saved as {code}.")
         return redirect(url_for("book_page", code=code))
+
+    @app.get("/find-work")
+    def find_work():
+        """Works matching a title (and author), from NLS, for the 'Find work by title' button."""
+        title = request.args.get("title", "").strip()
+        if len(title) < 2:
+            return jsonify(works=[], error="Type a title first.")
+        try:
+            records = app.config["NLS"].find_works(title, request.args.get("author", "").strip() or None)
+        except nls_module.NlsError as exc:
+            return jsonify(works=[], error=f"Could not search the NLS catalogue: {exc}.")
+        works = [match_existing(conn(), w) for w in nls_module.work_candidates(records)]
+        return jsonify(works=works, error=None if works else "No matching works found.")
 
     # ------------------------------------------------------------ box sets
 
