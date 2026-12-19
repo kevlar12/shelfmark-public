@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Look up again · shelfmark{% endblock %}
+{% macro show(value) %}{% if value is string or value is number %}{{ value }}{% elif value %}{{ value|join(", ") }}{% else %}<span class="muted">(empty)</span>{% endif %}{% endmacro %}
+{% block content %}
+<h1>Look up again</h1>
+<p class="note">Ticked values will be saved. Missing details are ticked; where a found value
+differs from yours, yours is kept unless you tick the found one.</p>
+<p class="muted">{% if refresh %}The services were asked again.{% else %}Saved answers were reused where there were any.
+  <a href="{{ again }}">Ask the services again</a> to catch records added since.{% endif %}
+  {% if more %}Only the first {{ results|length }} books were looked up; select the other {{ more }} again afterwards.{% endif %}</p>
+
+<form method="post" action="{{ url_for('lookup_again_apply') }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% for r in results %}
+  <section class="refill">
+    <h2><a href="{{ url_for('book_page', code=r.code) }}">{{ r.title }}</a> <span class="muted">{{ r.code }}</span></h2>
+    {% if r.skipped %}
+      <p class="muted">{{ r.skipped }}</p>
+    {% else %}
+      <input type="hidden" name="code" value="{{ r.code }}">
+      <input type="hidden" name="found:{{ r.code }}" value="{{ {'values': r['values'], 'sources': r['sources']}|tojson|forceescape }}">
+      {% if not r['items'] %}
+        <p class="muted">{% if r.found_in %}Nothing new: everything found matches what you have.{% else %}Nothing found for this ISBN.{% endif %}</p>
+      {% else %}
+      <ul class="members">
+        {% for item in r['items'] %}
+        <li>
+          <label class="check grow">
+            <input type="checkbox" name="use:{{ r.code }}" value="{{ item.field }}" {% if item.kind == 'fill' %}checked{% endif %}>
+            <span><strong>{{ item.field|label }}</strong>
+              {% if item.kind == 'conflict' %}<span class="tag">differs</span>{% endif %}<br>
+              {% if item.kind == 'conflict' %}<span class="muted">Yours:</span> {{ show(item.current) }}<br>{% endif %}
+              <span class="muted">Found:</span> {{ show(item.found) }}
+              <span class="muted">· {{ r.source_names.get(item.field) or "lookup" }}</span></span>
+          </label>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% for e in r.errors %}<p class="muted">Lookup problem: {{ e }}</p>{% endfor %}
+    {% endif %}
+  </section>
+  {% endfor %}
+  <div class="actions">
+    <button type="submit">Save ticked values</button>
+    <a class="button secondary" href="{{ back }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}
