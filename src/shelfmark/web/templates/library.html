@@ -18,8 +18,22 @@
 {% elif not books %}
   <p>Nothing matches. <a href="{{ url_for('library') }}">Show all books.</a></p>
 {% endif %}
+{% if books %}
+<form id="selection" method="get" action="{{ url_for('batch') }}">
+<input type="hidden" name="back" value="{{ request.full_path }}">
+<div class="selectbar">
+  <button type="button" class="secondary" id="select-toggle">Select</button>
+  <span class="when-selecting">
+    <button type="button" class="secondary" id="select-all">Select all {{ books|length }}</button>
+    <span id="select-count" class="muted">0 selected</span>
+    <button type="submit" id="select-edit" disabled>Edit selected</button>
+  </span>
+</div>
+{% endif %}
 <div class="grid">
   {% for b in books %}
+  <div class="cardwrap">
+  <label class="tick"><input type="checkbox" name="code" value="{{ b.copy_code }}" aria-label="Select {{ b.title }}"></label>
   <a class="card" href="{{ url_for('book_page', code=b.copy_code) }}">
     {% if b.front %}<img src="{{ url_for('image', name=b.front|thumb) }}" alt="" loading="lazy">
     {% else %}<div class="noimg"></div>{% endif %}
@@ -28,6 +42,44 @@
     {% if b.series_name %}<div class="a">{{ b.series_name }}{% if b.series_position %} #{{ b.series_position }}{% endif %}</div>{% endif %}
     <div class="a">{{ b.copy_code }}{% if b.location %} · {{ b.location }}{% endif %}</div>
   </a>
+  </div>
   {% endfor %}
 </div>
+{% if books %}</form>
+<script>
+  // Select mode: tick boxes appear on the covers; tapping a cover ticks it instead of opening it.
+  (function () {
+    var form = document.getElementById('selection');
+    var boxes = form.querySelectorAll('input[name=code]');
+    var count = document.getElementById('select-count');
+    var edit = document.getElementById('select-edit');
+    function update() {
+      var n = form.querySelectorAll('input[name=code]:checked').length;
+      count.textContent = n + ' selected';
+      edit.disabled = n === 0;
+      boxes.forEach(function (b) { b.closest('.cardwrap').classList.toggle('ticked', b.checked); });
+    }
+    document.getElementById('select-toggle').addEventListener('click', function () {
+      var on = document.body.classList.toggle('selecting');
+      this.textContent = on ? 'Done' : 'Select';
+      if (!on) { boxes.forEach(function (b) { b.checked = false; }); update(); }
+    });
+    document.getElementById('select-all').addEventListener('click', function () {
+      var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
+      boxes.forEach(function (b) { b.checked = !all; });
+      update();
+    });
+    form.querySelectorAll('.cardwrap .card').forEach(function (card) {
+      card.addEventListener('click', function (e) {
+        if (!document.body.classList.contains('selecting')) return;
+        e.preventDefault();
+        var box = card.parentNode.querySelector('input[name=code]');
+        box.checked = !box.checked;
+        update();
+      });
+    });
+    boxes.forEach(function (b) { b.addEventListener('change', update); });
+  })();
+</script>
+{% endif %}
 {% endblock %}

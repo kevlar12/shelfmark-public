@@ -23,9 +23,23 @@
     button, .button { font: inherit; padding: .6rem 1.2rem; border: 0; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; text-decoration: none; display: inline-block; }
     .button.secondary, button.secondary { background: #e4e4e0; color: var(--ink); }
     button.danger { background: #a33; }
+    button:disabled { opacity: .45; cursor: default; }
     .actions { display: flex; gap: .6rem; margin-top: 1.5rem; flex-wrap: wrap; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1rem; }
     .card { text-decoration: none; color: var(--ink); }
+    .cardwrap { position: relative; }
+    .cardwrap .tick { display: none; position: absolute; top: .35rem; left: .35rem; z-index: 1;
+                      background: rgba(255,255,255,.9); border-radius: 4px; padding: .15rem .3rem; }
+    .cardwrap .tick input { width: 1.3rem; height: 1.3rem; margin: 0; }
+    .selecting .cardwrap .tick { display: block; }
+    .selecting .cardwrap.ticked img, .selecting .cardwrap.ticked .noimg { outline: 3px solid var(--accent); }
+    .selectbar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin: 0 0 1rem;
+                 position: sticky; top: 0; background: var(--bg); padding: .4rem 0; z-index: 2; }
+    .selectbar .when-selecting { display: none; gap: .6rem; align-items: center; flex-wrap: wrap; }
+    .selecting .selectbar .when-selecting { display: flex; }
+    .chosen ul { margin: .4rem 0; padding-left: 1.2rem; }
+    label.check { display: flex; gap: .5rem; align-items: center; font-weight: 400; margin-top: .8rem; }
+    label.check input { width: auto; }
     .card img, .card .noimg { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 4px; background: #e4e4e0; display: block; }
     .card .t { font-weight: 600; font-size: .9rem; margin-top: .3rem; }
     .card .a, .muted { color: var(--muted); font-size: .85rem; }

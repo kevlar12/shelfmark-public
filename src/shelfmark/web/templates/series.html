@@ -6,7 +6,7 @@
 <ul class="index">
   {% for s in series %}
   <li><a href="{{ url_for('library', series=s.name) }}">{{ s.name }}</a>
-      <span class="muted">{{ "publisher series" if s.kind == "publisher" else "story series" }} · {{ s.copies }}</span></li>
+      <span class="muted">{{ "publisher series" if s.kind == "publisher" else "story series" }} · {{ s.copies }} · <a class="plain" href="{{ url_for('series_edit', series_id=s.series_id) }}">edit</a></span></li>
   {% endfor %}
 </ul>
 {% endblock %}
