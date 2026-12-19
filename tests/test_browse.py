@@ -27,9 +27,9 @@ def count(conn, table):
 
 def test_corrected_series_name_leaves_nothing_behind(env):
     conn, paths = env
-    code = save_book(conn, paths, BookInput(title="Gardens of the Moon", series_name="Malzan"))
+    code = save_book(conn, paths, BookInput(title="Gardens of the Moon", story_series="Malzan"))
     data = load_book(conn, code)
-    data["series_name"] = "Malazan Book of the Fallen"
+    data["story_series"] = "Malazan Book of the Fallen"
     update_book(conn, paths, code, book_input_from(data))
     assert [r[0] for r in conn.execute("SELECT name FROM series")] == ["Malazan Book of the Fallen"]
 
@@ -46,7 +46,7 @@ def test_corrected_author_name_leaves_nothing_behind(env):
 def test_deleting_the_last_copy_removes_everything_it_used(env):
     conn, paths = env
     code = save_book(conn, paths, BookInput(title="T", authors=["A"], isbn13="9780575094185",
-                                            series_name="S", series_kind="publisher"))
+                                            publisher_series="S"))
     delete_book(conn, paths, code)
     assert [count(conn, t) for t in ("edition", "work", "series", "contributor")] == [0, 0, 0, 0]
     assert count(conn, "source_record") > 0          # kept, as a lookup cache
@@ -71,9 +71,9 @@ def test_app_start_clears_old_leftovers(env, tmp_path):
 
 def test_misspelling_is_gone_from_the_form_suggestions(env, tmp_path):
     conn, paths = env
-    code = save_book(conn, paths, BookInput(title="T", series_name="The Cultre"))
+    code = save_book(conn, paths, BookInput(title="T", story_series="The Cultre"))
     data = load_book(conn, code)
-    data["series_name"] = "The Culture"
+    data["story_series"] = "The Culture"
     update_book(conn, paths, code, book_input_from(data))
     page = create_app(tmp_path).test_client().get(f"/book/{code}/edit").get_data(as_text=True)
     assert "The Cultre" not in page and '"name": "The Culture"' in page
@@ -85,16 +85,15 @@ def test_misspelling_is_gone_from_the_form_suggestions(env, tmp_path):
 def shelf(env):
     conn, paths = env
     add = lambda **kw: save_book(conn, paths, BookInput(**kw))
-    add(title="La Sombra del Viento", authors=["Carlos Ruiz Zafón"], series_name="Cemetery of Forgotten Books",
-        series_position="1", location="Shelf A")
-    add(title="El Juego del Ángel", authors=["Carlos Ruiz Zafón"], series_name="Cemetery of Forgotten Books",
-        series_position="2", location="Shelf A")
+    add(title="La Sombra del Viento", authors=["Carlos Ruiz Zafón"], story_series="Cemetery of Forgotten Books",
+        story_number="1", location="Shelf A")
+    add(title="El Juego del Ángel", authors=["Carlos Ruiz Zafón"], story_series="Cemetery of Forgotten Books",
+        story_number="2", location="Shelf A")
     add(title="El Laberinto de los Espíritus", authors=["Carlos Ruiz Zafón"],
-        series_name="Cemetery of Forgotten Books", series_position="4", location="Shelf B")
+        story_series="Cemetery of Forgotten Books", story_number="4", location="Shelf B")
     add(title="Consider Phlebas", authors=["Iain M. Banks"], isbn13="9780356521633",
-        series_name="The Culture", series_position="1", publisher="Orbit", location="Shelf B")
-    add(title="The Shadow and the Claw", authors=["Gene Wolfe"], series_name="SF Masterworks",
-        series_kind="publisher")
+        story_series="The Culture", story_number="1", publisher="Orbit", location="Shelf B")
+    add(title="The Shadow and the Claw", authors=["Gene Wolfe"], publisher_series="SF Masterworks")
     return conn
 
 

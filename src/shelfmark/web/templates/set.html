@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_members.html" import member_picker %}
+{% block title %}{{ box.title }} · shelfmark{% endblock %}
+{% block content %}
+<h1>{{ box.title }}{% if box.subtitle %}<br><span class="muted">{{ box.subtitle }}</span>{% endif %}</h1>
+<p class="muted">Box set · {{ box.books|length }} book{{ "s" if box.books|length != 1 }}</p>
+
+<div class="photos">
+  {% for view in views if view in box.photos %}
+    <figure><a href="{{ url_for('image', name=box.photos[view]) }}"><img src="{{ url_for('image', name=box.photos[view]|thumb) }}" alt=""></a>
+    <figcaption>{{ view|view_label }}</figcaption></figure>
+  {% endfor %}
+</div>
+
+<dl>
+  {% for name in ["isbn13", "publisher", "publication_year", "notes"] if box[name] %}
+    <dt>{{ name|label }}</dt><dd>{{ box[name] }}</dd>
+  {% endfor %}
+  {% if box.location %}<dt>Location</dt><dd><a class="plain" href="{{ url_for('library', location=box.location) }}">{{ box.location }}</a></dd>{% endif %}
+</dl>
+
+<h2>Books in this set · {{ box.set_code }}</h2>
+{% if box.books %}
+<form method="post" action="{{ url_for('set_order', code=box.set_code) }}" id="order"></form>
+<ul class="members">
+  {% for b in box.books %}
+  <li>
+    <input class="pos" form="order" name="pos_{{ b.copy_code }}" value="{{ b.set_position or '' }}" inputmode="numeric" aria-label="Position">
+    {% if b.front %}<img src="{{ url_for('image', name=b.front|thumb) }}" alt="">{% else %}<span class="noimg"></span>{% endif %}
+    <span class="grow"><a href="{{ url_for('book_page', code=b.copy_code) }}">{{ b.title }}</a>
+      <span class="muted">{{ b.authors or "" }} · {{ b.copy_code }}</span></span>
+    <form method="post" action="{{ url_for('set_detach', code=box.set_code, book=b.copy_code) }}">
+      <button class="secondary small" type="submit" aria-label="Take out of the set" title="Take out of the set">✕</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+<button type="submit" form="order" class="secondary">Save order</button>
+{% else %}
+<p class="muted">No books in this set yet.</p>
+{% endif %}
+
+<h2>Add books</h2>
+<div class="actions" style="margin-top:0">
+  <a class="button" href="{{ url_for('add', set=box.set_code) }}">+ Log a new book into this set</a>
+</div>
+<form method="post" action="{{ url_for('set_attach', code=box.set_code) }}">
+  {{ member_picker("Or attach books already in your library") }}
+  <button type="submit" class="secondary">Attach</button>
+</form>
+
+<div class="actions">
+  <a class="button" href="{{ url_for('set_edit', code=box.set_code) }}">Edit set</a>
+  <form method="post" action="{{ url_for('set_delete', code=box.set_code) }}"
+        onsubmit="return confirm('Delete the box set {{ box.set_code }} and its photos? Its books stay in the library.');">
+    <button class="danger" type="submit">Delete set</button>
+  </form>
+</div>
+<script id="hints" type="application/json">{{ hints|tojson }}</script>
+{% include "_suggest.js.html" %}
+{% endblock %}

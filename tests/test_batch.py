@@ -24,10 +24,10 @@ def sid(conn, name):
 
 
 def malazan(conn, paths):
-    a = save_book(conn, paths, BookInput(title="Gardens of the Moon", series_name="Malazan Book of the Fallen",
-                                         series_position="1"))
-    b = save_book(conn, paths, BookInput(title="Deadhouse Gates", series_name="Malazan Book of the Falen",
-                                         series_position="2"))
+    a = save_book(conn, paths, BookInput(title="Gardens of the Moon", story_series="Malazan Book of the Fallen",
+                                         story_number="1"))
+    b = save_book(conn, paths, BookInput(title="Deadhouse Gates", story_series="Malazan Book of the Falen",
+                                         story_number="2"))
     return a, b
 
 
@@ -37,7 +37,7 @@ def test_rename_series(env):
     conn, paths = env
     a, _ = malazan(conn, paths)
     edit_series(conn, sid(conn, "Malazan Book of the Fallen"), "Malazan", "narrative")
-    assert load_book(conn, a)["series_name"] == "Malazan"
+    assert load_book(conn, a)["story_series"] == "Malazan"
 
 
 def test_merge_misspelled_series_keeps_numbers(env):
@@ -53,14 +53,14 @@ def test_merge_misspelled_series_keeps_numbers(env):
 
 def test_change_kind_both_ways(env):
     conn, paths = env
-    code = save_book(conn, paths, BookInput(title="Dune", series_name="SF Masterworks", series_position="7"))
+    code = save_book(conn, paths, BookInput(title="Dune", story_series="SF Masterworks", story_number="7"))
     s = sid(conn, "SF Masterworks")
     edit_series(conn, s, "SF Masterworks", "publisher")
     data = load_book(conn, code)
-    assert (data["series_name"], data["series_kind"], data["series_position"]) == ("SF Masterworks", "publisher", "7")
+    assert (data["publisher_series"], data["publisher_number"], data["story_series"]) == ("SF Masterworks", "7", None)
     assert conn.execute("SELECT count(*) FROM series_entry WHERE work_id IS NOT NULL").fetchone()[0] == 0
     edit_series(conn, s, "SF Masterworks", "narrative")
-    assert load_book(conn, code)["series_kind"] == "narrative"
+    assert load_book(conn, code)["story_series"] == "SF Masterworks"
     assert conn.execute("SELECT count(*) FROM series_entry").fetchone()[0] == 1
 
 
@@ -74,7 +74,7 @@ def test_empty_series_name_refused(env):
 # ---------------------------------------------------------------- batch
 
 def three_books(conn, paths):
-    return [save_book(conn, paths, BookInput(title=t, location="Living room", series_name=s, series_position=p))
+    return [save_book(conn, paths, BookInput(title=t, location="Living room", story_series=s, story_number=p))
             for t, s, p in [("Leviathan Wakes", "The Expanse", "1"), ("Caliban's War", "Expanse", "2"),
                             ("Dune", None, None)]]
 
@@ -84,7 +84,7 @@ def test_batch_location_only_touches_selected(env):
     a, b, c = three_books(conn, paths)
     assert batch_update(conn, [a, b], BatchChange(location="Study, shelf 3")) == 2
     assert [load_book(conn, x)["location"] for x in (a, b, c)] == ["Study, shelf 3", "Study, shelf 3", "Living room"]
-    assert load_book(conn, a)["series_name"] == "The Expanse"      # untouched
+    assert load_book(conn, a)["story_series"] == "The Expanse"      # untouched
 
 
 def test_batch_move_to_series_keeps_numbers_and_tidies(env):
@@ -100,7 +100,7 @@ def test_batch_remove_from_series(env):
     a, b, c = three_books(conn, paths)
     batch_update(conn, [a, b], BatchChange(remove_from_series=True))
     assert list_series(conn) == []
-    assert load_book(conn, a)["series_name"] is None
+    assert load_book(conn, a)["story_series"] is None
 
 
 def test_batch_status_and_publisher(env):

@@ -3,7 +3,7 @@
 The model has three layers, and series sit across them:
 
 1. **Bibliographic**: what was published (work, edition, contributor).
-2. **Holdings**: what I own (copy, image).
+2. **Holdings**: what I own (copy, box set, image).
 3. **Provenance**: where each value came from (source record, field provenance, ISBN capture).
 
 The schema is built by the numbered migrations in [`src/shelfmark/migrations/`](../src/shelfmark/migrations/).
@@ -17,6 +17,8 @@ erDiagram
     CONTRIBUTOR ||--o{ EDITION_CONTRIBUTOR : ""
     EDITION ||--o{ COPY : "is held as"
     COPY ||--o{ IMAGE : "is shown in"
+    BOX_SET ||--o{ COPY : "holds"
+    BOX_SET ||--o{ IMAGE : "is shown in"
     COPY ||--o| ISBN_CAPTURE : "got its ISBN by"
     SERIES ||--o{ SERIES_ENTRY : "contains"
     SERIES_ENTRY }o--o| WORK : "narrative series"
@@ -34,7 +36,7 @@ Authors attach here.
 
 ### Edition
 One published form of a work. It usually has its own ISBN.
-Translators, editors and introduction writers attach here, because they differ between editions.
+Translators, illustrators, editors and introduction writers attach here, because they differ between editions.
 `isbn13` is unique but may be NULL. Books with no ISBN still get an edition, created by hand.
 `edition_statement` and `printing` record what the imprint page says (for example "First edition", "5th printing").
 
@@ -45,8 +47,20 @@ It holds everything that is mine alone: condition, signed, where and when I boug
 It names the photo folder, and it could go on a small label inside the book.
 Two copies of the same edition are two rows.
 
+### Box set
+A slipcase or box that holds several copies, for example *The Hobbit* and *The Lord of the Rings* illustrated by Alan Lee.
+It is something I own, so it sits in the holdings layer beside copies, with its own code (`S0001`),
+photos (in `images/S0001/`), ISBN (the set's own, if printed) and notes.
+Each copy can belong to one set, at `set_position` 1, 2, 3…
+**The set's location is the location of every book in it**: moving the case moves the books.
+A book in a set keeps its own series, so *The Two Towers* is in the set and in *The Lord of the Rings* #2.
+A set can be logged empty and filled later. Deleting a set keeps its books.
+
+Trade-off: a set's details are not shared between owners of the same set, so two copies of one box set
+would mean typing its details twice. Unlikely enough not to model.
+
 ### Image
-A photo of a copy: `front`, `back`, `spine`, `imprint` or `barcode`, at most one of each. Extras use `other`.
+A photo of a copy or of a box set (exactly one of the two): `front`, `back`, `spine`, `imprint` or `barcode`, at most one of each. Extras use `other`.
 Photos are stored upright, as JPEG, at most 2000 px, with all EXIF removed (decision D14).
 `sha256` catches duplicate imports and files that change without notice.
 
@@ -61,7 +75,7 @@ There are two kinds of series, because they attach at different levels:
 - `position_label` keeps the number as printed ("5", "II", "0.5").
 - `sort_key` gives a number to sort by.
 - `parent_id` allows sub-series, for example the numbered and unnumbered runs of SF Masterworks.
-- One title can be in several series.
+- A book can be in one series of each kind, both optional. The form has a box for each.
 
 ### Source record
 Every lookup response, stored raw, including "not found" results.

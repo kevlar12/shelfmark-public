@@ -35,9 +35,9 @@ def env(tmp_path):
     conn.close()
 
 
-def test_schema_is_at_version_2(env):
+def test_schema_is_at_version_3(env):
     conn, _ = env
-    assert db.schema_version(conn) == 2
+    assert db.schema_version(conn) == 3
 
 
 def test_photo_is_resized_upright_and_stripped(tmp_path):
@@ -54,7 +54,7 @@ def test_save_and_load(env):
     conn, paths = env
     book = BookInput(title="Consider Phlebas", authors=["Iain M. Banks"], isbn13="9780356521633",
                      publisher="Orbit", publication_year=2024, isbn_method="barcode",
-                     series_name="The Culture", series_position="1",
+                     story_series="The Culture", story_number="1",
                      condition="very_good", location="Shelf A3", price_paid=10.99)
     code = save_book(conn, paths, book, {"front": Upload(jpeg(), "f.jpg"), "back": Upload(jpeg(), "b.jpg")})
     assert code == "B000001"
@@ -62,7 +62,7 @@ def test_save_and_load(env):
     loaded = load_book(conn, code)
     assert loaded["title"] == "Consider Phlebas"
     assert loaded["authors"] == ["Iain M. Banks"]
-    assert loaded["series_name"] == "The Culture" and loaded["series_position"] == "1"
+    assert loaded["story_series"] == "The Culture" and loaded["story_number"] == "1"
     assert loaded["photos"] == {"front": "B000001/front.jpg", "back": "B000001/back.jpg"}
     assert (paths.images / "B000001" / "front.thumb.jpg").exists()
     assert list_books(conn)[0]["front"] == "B000001/front.jpg"
@@ -95,7 +95,7 @@ def test_book_without_isbn(env):
 def test_publisher_series_attaches_to_edition(env):
     conn, paths = env
     save_book(conn, paths, BookInput(title="The Shadow and the Claw", isbn13="9781473216495",
-                                     series_name="SF Masterworks", series_kind="publisher"))
+                                     publisher_series="SF Masterworks"))
     row = conn.execute("SELECT work_id, edition_id FROM series_entry").fetchone()
     assert row["work_id"] is None and row["edition_id"] is not None
 

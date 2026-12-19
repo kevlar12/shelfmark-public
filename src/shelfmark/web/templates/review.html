@@ -40,6 +40,8 @@
       <textarea id="authors" name="authors">{{ book.authors|lines }}</textarea></div>
     <div><label for="translators">Translators (one per line)</label>
       <textarea id="translators" name="translators">{{ book.translators|lines }}</textarea></div>
+    <div><label for="illustrators">Illustrators (one per line)</label>
+      <textarea id="illustrators" name="illustrators">{{ book.illustrators|lines }}</textarea></div>
   </div>
   <div class="row">
     <div><label for="original_title">Original title</label><input id="original_title" name="original_title" value="{{ book.original_title or '' }}"></div>
@@ -63,15 +65,18 @@
     <div><label for="printing">Printing</label><input id="printing" name="printing" value="{{ book.printing or '' }}"></div>
   </div>
 
-  <h2>Series</h2>
+  <h2>Series and box set</h2>
   <div class="row">
-    <div><label for="series_name">Series</label><input id="series_name" name="series_name" data-suggest="series" autocomplete="off" value="{{ book.series_name or '' }}"></div>
-    <div><label for="series_kind">Kind</label>
-      <select id="series_kind" name="series_kind">
-        <option value="narrative" {% if book.series_kind != 'publisher' %}selected{% endif %}>Story series (e.g. Malazan)</option>
-        <option value="publisher" {% if book.series_kind == 'publisher' %}selected{% endif %}>Publisher series (e.g. SF Masterworks)</option>
-      </select></div>
-    <div><label for="series_position">Number</label><input id="series_position" name="series_position" value="{{ book.series_position or '' }}"></div>
+    <div><label for="story_series">Story series (e.g. Malazan)</label><input id="story_series" name="story_series" data-suggest="story_series" autocomplete="off" value="{{ book.story_series or '' }}"></div>
+    <div><label for="story_number">Number</label><input id="story_number" name="story_number" value="{{ book.story_number or '' }}"></div>
+  </div>
+  <div class="row">
+    <div><label for="publisher_series">Publisher series (e.g. SF Masterworks)</label><input id="publisher_series" name="publisher_series" data-suggest="publisher_series" autocomplete="off" value="{{ book.publisher_series or '' }}"></div>
+    <div><label for="publisher_number">Number</label><input id="publisher_number" name="publisher_number" value="{{ book.publisher_number or '' }}"></div>
+  </div>
+  <div class="row">
+    <div><label for="set_code">Box set</label><input id="set_code" name="set_code" data-suggest="sets" autocomplete="off" value="{{ book.set_code or '' }}"></div>
+    <div><label for="set_position">Position in set</label><input id="set_position" name="set_position" inputmode="numeric" value="{{ book.set_position or '' }}" placeholder="next free"></div>
   </div>
 
   <h2>My copy</h2>
@@ -80,7 +85,8 @@
       <select id="condition" name="condition"><option value=""></option>
         {% for c in conditions %}<option value="{{ c }}" {% if book.condition == c %}selected{% endif %}>{{ c|label }}</option>{% endfor %}
       </select></div>
-    <div><label for="location">Location</label><input id="location" name="location" data-suggest="locations" autocomplete="off" value="{{ book.location or '' }}"></div>
+    <div><label for="location">Location</label><input id="location" name="location" data-suggest="locations" autocomplete="off" value="{{ book.location or '' }}">
+      {% if book.set_title %}<span class="muted">While in a box set, the set's location is used.</span>{% endif %}</div>
     <div><label for="acquired_from">Bought from</label><input id="acquired_from" name="acquired_from" value="{{ book.acquired_from or '' }}"></div>
     <div><label for="acquired_date">When (e.g. 2021 or 2021-04)</label><input id="acquired_date" name="acquired_date" value="{{ book.acquired_date or '' }}"></div>
     <div><label for="price_paid">Price paid</label><input id="price_paid" name="price_paid" inputmode="decimal" value="{{ book.price_paid if book.price_paid is not none else '' }}"></div>

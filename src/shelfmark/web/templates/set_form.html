@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_slot.html" import photo_slot %}
+{% from "_members.html" import member_picker %}
+{% block title %}{{ "Edit " ~ editing if editing else "New box set" }} · shelfmark{% endblock %}
+{% block content %}
+<h1>{{ "Edit box set " ~ editing if editing else "Check and complete the box set" }}</h1>
+{% for n in notes or [] %}<div class="note">{{ n }}</div>{% endfor %}
+
+<form method="post" enctype="multipart/form-data"
+      action="{{ url_for('set_edit', code=editing) if editing else url_for('set_save') }}">
+  {% if not editing %}<input type="hidden" name="token" value="{{ token }}">{% endif %}
+
+  <h2>Photos of the case</h2>
+  <div class="photos">
+    {% if editing %}
+      {% for view in views if view in (box.photos or {}) %}
+        <figure><img src="{{ url_for('image', name=box.photos[view]|thumb) }}" alt=""><figcaption>{{ view|view_label }}</figcaption></figure>
+      {% endfor %}
+    {% else %}
+      {% for view in pending %}
+        <figure><img src="{{ url_for('pending_preview', token=token, view=view) }}" alt=""><figcaption>{{ view|view_label }}</figcaption></figure>
+      {% endfor %}
+    {% endif %}
+  </div>
+  {% if editing %}
+    <p class="muted">To replace a photo, choose a new one. Empty slots keep the current photo.</p>
+    {% for view in views %}{{ photo_slot(view) }}{% endfor %}
+  {% endif %}
+
+  <h2>Box set</h2>
+  <label for="title">Title *</label>
+  <input id="title" name="title" value="{{ box.title or '' }}" required placeholder="e.g. The Hobbit and The Lord of the Rings, illustrated by Alan Lee">
+  <label for="subtitle">Subtitle</label>
+  <input id="subtitle" name="subtitle" value="{{ box.subtitle or '' }}">
+  <div class="row">
+    <div><label for="isbn13">ISBN of the set</label><input id="isbn13" name="isbn13" inputmode="numeric" value="{{ box.isbn13 or '' }}"></div>
+    <div><label for="publisher">Publisher</label><input id="publisher" name="publisher" data-suggest="publishers" autocomplete="off" value="{{ box.publisher or '' }}"></div>
+    <div><label for="publication_year">Year</label><input id="publication_year" name="publication_year" inputmode="numeric" value="{{ box.publication_year or '' }}"></div>
+    <div><label for="location">Location</label><input id="location" name="location" data-suggest="locations" autocomplete="off" value="{{ box.location or '' }}"></div>
+  </div>
+  <p class="muted">The set's location is used for every book in it.</p>
+  <label for="notes">Notes</label>
+  <textarea id="notes" name="notes">{{ box.notes or '' }}</textarea>
+
+  {% if not editing %}
+    <h2>Books</h2>
+    <p class="muted">Optional. Pick books already in your library, in order. You can also add them
+    later from the set's page, including new ones.</p>
+    {{ member_picker() }}
+  {% endif %}
+
+  <div class="actions">
+    <button type="submit">Save</button>
+    <a class="button secondary" href="{{ url_for('set_page', code=editing) if editing else url_for('sets_index') }}">Cancel</a>
+  </div>
+</form>
+<script id="hints" type="application/json">{{ hints|tojson }}</script>
+{% include "_pick.js.html" %}
+{% include "_suggest.js.html" %}
+{% endblock %}

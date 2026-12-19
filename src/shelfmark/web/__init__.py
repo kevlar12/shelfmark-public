@@ -4,6 +4,8 @@ Adding a book takes two pages:
   1. /add    – photos and (optionally) an ISBN. The server reads the barcode,
                looks the ISBN up, and keeps the photos in a pending folder.
   2. /save   – the review form, pre-filled. Saving moves everything into the catalogue.
+A box set follows the same two steps (tick "This is a box set" on /add), then has its
+own page, /set/<code>, where books are attached, ordered and removed.
 Routes stay thin: the work is done in shelfmark.core.
 """
 
@@ -24,13 +26,14 @@ from shelfmark.core.lookup import lookup
 from shelfmark.core.photos import VIEWS, open_upright, prepare
 
 REQUIRED_VIEWS = ("front", "back")
+SET_REQUIRED_VIEWS = ("front",)
 PENDING_MAX_AGE = 24 * 3600      # seconds; unfinished additions are cleared after a day
 
 CONDITIONS = ["fine", "very_good", "good", "fair", "poor"]
 FORMATS = ["paperback", "trade_paperback", "mass_market", "hardback", "other"]
 STATUSES = ["owned", "lent", "gone"]
-LIST_FIELDS = ("authors", "translators")
-INT_FIELDS = ("first_published_year", "publication_year", "pages")
+LIST_FIELDS = ("authors", "translators", "illustrators")
+INT_FIELDS = ("first_published_year", "publication_year", "pages", "set_position")
 LABELS = {"isbn13": "ISBN", "very_good": "Very good", "mass_market": "Mass-market paperback",
           "trade_paperback": "Trade paperback"}
 VIEW_LABELS = {"imprint": "Imprint page", "barcode": "Barcode close-up"}
@@ -91,7 +94,12 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
             # Series carry their kind, so picking one can fill in the kind as well.
             "series": [{"name": r[0], "kind": r[1]} for r in
                        conn().execute("SELECT name, kind FROM series ORDER BY name")],
-            "locations": q("SELECT DISTINCT location FROM copy ORDER BY location"),
+            "story_series": q("SELECT name FROM series WHERE kind = 'narrative' ORDER BY name"),
+            "publisher_series": q("SELECT name FROM series WHERE kind = 'publisher' ORDER BY name"),
+            "sets": [f"{r[0]} · {r[1]}" for r in conn().execute("SELECT set_code, title FROM box_set ORDER BY title")],
+            "books": [{"name": f"{r[1]} · {r[0]}", "code": r[0]} for r in conn().execute(
+                "SELECT c.copy_code, e.title FROM copy c JOIN edition e USING (edition_id) ORDER BY e.title")],
+            "locations": q("SELECT location FROM copy UNION SELECT location FROM box_set ORDER BY 1"),
             "publishers": q("SELECT DISTINCT publisher FROM edition ORDER BY publisher"),
             "people": q("SELECT DISTINCT name FROM contributor ORDER BY name"),
         }
@@ -134,7 +142,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
                         value = float(value.replace(",", "."))
                     except ValueError:
                         value = None
-                if value is not None or name not in ("status", "series_kind", "isbn_method", "currency"):
+                if value is not None or name not in ("status", "isbn_method", "currency"):
                     data[name] = value
         data["title"] = data.get("title") or ""
         data["isbn13"] = clean_isbn(form.get("isbn13", "")) if data.get("isbn13") else None
@@ -155,6 +163,18 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
                     out[view] = catalogue.Upload(f.read(), f.filename)
                     break
         return out
+
+    def form_to_set(form) -> catalogue.SetInput:
+        get = lambda k: form.get(k, "").strip() or None
+        year = get("publication_year")
+        return catalogue.SetInput(title=get("title") or "", subtitle=get("subtitle"),
+                                  isbn13=clean_isbn(form.get("isbn13", "")) if get("isbn13") else None,
+                                  publisher=get("publisher"),
+                                  publication_year=int(year) if year and year.isdigit() else None,
+                                  location=get("location"), notes=get("notes"))
+
+    def render_set_form(box: dict, **extra):
+        return render_template("set_form.html", box=box, views=VIEWS, hints=suggestions(), **extra)
 
     def render_review(book: dict, **extra):
         return render_template("review.html", book=book, conditions=CONDITIONS, formats=FORMATS,
@@ -188,9 +208,13 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
             if not name:
                 flash("A name is required.")
             else:
-                kept = catalogue.edit_series(conn(), series_id, name, request.form.get("kind", series["kind"]))
-                flash(f"Merged into {name}." if kept != series_id else "Saved.")
-                return redirect(url_for("series_index"))
+                try:
+                    kept = catalogue.edit_series(conn(), series_id, name, request.form.get("kind", series["kind"]))
+                except ValueError as e:
+                    flash(str(e))
+                else:
+                    flash(f"Merged into {name}." if kept != series_id else "Saved.")
+                    return redirect(url_for("series_index"))
         return render_template("series_edit.html", series=series, hints=suggestions())
 
     @app.route("/batch", methods=["GET", "POST"])
@@ -206,13 +230,18 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
                 location=f("location"), status=f("status"), acquired_from=f("acquired_from"),
                 publisher=f("publisher"), series_name=f("series_name"),
                 series_kind=request.form.get("series_kind", "narrative"),
-                remove_from_series=request.form.get("remove_from_series") == "1")
+                remove_from_series=request.form.get("remove_from_series") == "1",
+                set_code=f("set_code"), remove_from_set=request.form.get("remove_from_set") == "1")
             if change.is_empty():
                 flash("Nothing to change: every field was left empty.")
             else:
-                n = catalogue.batch_update(conn(), [b["copy_code"] for b in books], change)
-                flash(f"Changed {n} book{'s' if n != 1 else ''}.")
-                return redirect(request.form.get("back") or url_for("library"))
+                try:
+                    n = catalogue.batch_update(conn(), [b["copy_code"] for b in books], change)
+                except ValueError as e:
+                    flash(str(e))
+                else:
+                    flash(f"Changed {n} book{'s' if n != 1 else ''}.")
+                    return redirect(request.form.get("back") or url_for("library"))
         return render_template("batch.html", books=books, hints=suggestions(),
                                back=request.values.get("back") or url_for("library"),
                                statuses=catalogue.BATCH_STATUSES)
@@ -248,15 +277,19 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
 
     @app.route("/add", methods=["GET", "POST"])
     def add():
+        in_set = request.values.get("set", "").strip() or None     # "add a book to this set"
+        box = catalogue.load_set(conn(), in_set) if in_set else None
         if request.method == "GET":
-            return render_template("add.html", views=VIEWS, required=REQUIRED_VIEWS)
+            return render_template("add.html", views=VIEWS, required=REQUIRED_VIEWS, box=box)
 
         clear_old_pending()
+        is_set = request.form.get("is_set") == "1" and box is None
         uploads = uploads_from_request()
-        missing = [v for v in REQUIRED_VIEWS if v not in uploads]
+        required = SET_REQUIRED_VIEWS if is_set else REQUIRED_VIEWS
+        missing = [v for v in required if v not in uploads]
         if missing:
             flash(f"Please add a photo of the {' and '.join(missing)}.")
-            return render_template("add.html", views=VIEWS, required=REQUIRED_VIEWS), 400
+            return render_template("add.html", views=VIEWS, required=REQUIRED_VIEWS, box=box), 400
 
         # Keep the originals and a small preview until the book is saved.
         token = secrets.token_hex(8)
@@ -293,7 +326,14 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
                 notes.append("No details found for this ISBN. Please fill in the form.")
             notes += [f"Lookup problem: {e}" for e in result.errors]
 
-        return render_review(book, token=token, pending=[v for v in VIEWS if v in uploads], notes=notes,
+        pending = [v for v in VIEWS if v in uploads]
+        if is_set:
+            return render_set_form({k: book.get(k) for k in catalogue.SET_FIELDS + ("isbn_method",)},
+                                   token=token, pending=pending, notes=notes)
+        if box:
+            book["set_code"] = f"{box['set_code']} · {box['title']}"
+            notes.insert(0, f"This book will be added to the box set {box['title']}.")
+        return render_review(book, token=token, pending=pending, notes=notes,
                              looked_up=json.dumps({"values": book, "sources": sources}))
 
     @app.post("/save")
@@ -323,10 +363,98 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
             name_file = folder / f"{orig.stem}.name"
             uploads[orig.stem] = catalogue.Upload(orig.read_bytes(),
                                                   name_file.read_text() if name_file.exists() else None)
+        if book.set_code and catalogue.find_set(conn(), book.set_code) is None:
+            flash(f"No box set called '{book.set_code}', so the book was not put in one.")
         code = catalogue.save_book(conn(), paths, book, uploads, sources)
         shutil.rmtree(folder, ignore_errors=True)
         flash(f"Saved as {code}.")
         return redirect(url_for("book_page", code=code))
+
+    # ------------------------------------------------------------ box sets
+
+    def pending_uploads(folder: Path) -> dict[str, catalogue.Upload]:
+        uploads = {}
+        for orig in folder.glob("*.orig"):
+            name_file = folder / f"{orig.stem}.name"
+            uploads[orig.stem] = catalogue.Upload(orig.read_bytes(),
+                                                  name_file.read_text() if name_file.exists() else None)
+        return uploads
+
+    @app.post("/set/save")
+    def set_save():
+        token = request.form.get("token", "")
+        folder = pending_root / token
+        if not token.isalnum() or not folder.is_dir():
+            flash("Those photos have expired. Please start again.")
+            return redirect(url_for("add"))
+        box = form_to_set(request.form)
+        if not box.title:
+            flash("A title is required.")
+            return render_set_form(request.form.to_dict(), token=token,
+                                   pending=[v for v in VIEWS if (folder / f"{v}.jpg").exists()]), 400
+        code = catalogue.save_set(conn(), paths, box, pending_uploads(folder), request.form.getlist("member"))
+        shutil.rmtree(folder, ignore_errors=True)
+        flash(f"Saved as {code}.")
+        return redirect(url_for("set_page", code=code))
+
+    @app.get("/sets")
+    def sets_index():
+        return render_template("sets.html", sets=catalogue.list_sets(conn()))
+
+    @app.get("/set/<code>")
+    def set_page(code):
+        box = catalogue.load_set(conn(), code)
+        if box is None:
+            abort(404)
+        return render_template("set.html", box=box, views=VIEWS, hints=suggestions())
+
+    @app.route("/set/<code>/edit", methods=["GET", "POST"])
+    def set_edit(code):
+        box = catalogue.load_set(conn(), code)
+        if box is None:
+            abort(404)
+        if request.method == "GET":
+            return render_set_form(box, editing=code)
+        new = form_to_set(request.form)
+        if not new.title:
+            flash("A title is required.")
+            return render_set_form(request.form.to_dict(), editing=code), 400
+        catalogue.update_set(conn(), paths, code, new, uploads_from_request())
+        flash("Changes saved.")
+        return redirect(url_for("set_page", code=code))
+
+    @app.post("/set/<code>/attach")
+    def set_attach(code):
+        if catalogue.load_set(conn(), code) is None:
+            abort(404)
+        n = catalogue.attach_to_set(conn(), code, request.form.getlist("member"))
+        flash(f"Added {n} book{'s' if n != 1 else ''}." if n else "No books added.")
+        return redirect(url_for("set_page", code=code))
+
+    @app.post("/set/<code>/order")
+    def set_order(code):
+        if catalogue.load_set(conn(), code) is None:
+            abort(404)
+        positions = {k[4:]: int(v) for k, v in request.form.items() if k.startswith("pos_") and v.strip().isdigit()}
+        catalogue.reorder_set(conn(), code, positions)
+        flash("Order saved.")
+        return redirect(url_for("set_page", code=code))
+
+    @app.post("/set/<code>/remove/<book>")
+    def set_detach(code, book):
+        if catalogue.load_set(conn(), code) is None:
+            abort(404)
+        catalogue.detach_from_set(conn(), code, book)
+        flash(f"Took {book} out of the set. It is still in the library.")
+        return redirect(url_for("set_page", code=code))
+
+    @app.post("/set/<code>/delete")
+    def set_delete(code):
+        if catalogue.load_set(conn(), code) is None:
+            abort(404)
+        catalogue.delete_set(conn(), paths, code)
+        flash(f"Deleted {code}. Its books are still in the library.")
+        return redirect(url_for("sets_index"))
 
     @app.get("/book/<code>")
     def book_page(code):
@@ -341,12 +469,16 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
         if book is None:
             abort(404)
         if request.method == "GET":
+            if book["set_code"]:
+                book["set_code"] = f"{book['set_code']} · {book['set_title']}"
             return render_review(book, editing=code)
         new = form_to_book(request.form)
         warn_bad_isbn(new)
         if not new.title.strip():
             flash("A title is required.")
             return render_review(request.form.to_dict(), editing=code), 400
+        if new.set_code and catalogue.find_set(conn(), new.set_code) is None:
+            flash(f"No box set called '{new.set_code}', so the book was not put in one.")
         catalogue.update_book(conn(), paths, code, new, uploads_from_request())
         flash("Changes saved.")
         return redirect(url_for("book_page", code=code))

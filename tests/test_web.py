@@ -95,7 +95,7 @@ def save(client, page: str, **changes):
 
 def test_save_view_edit_delete(client):
     page = start(client, barcode=photo(ISBN)).get_data(as_text=True)
-    r = save(client, page, authors="Iain M. Banks", location="Shelf A3", series_name="The Culture")
+    r = save(client, page, authors="Iain M. Banks", location="Shelf A3", story_series="The Culture")
     assert r.status_code == 302 and r.headers["Location"].endswith("/book/B000001")
 
     book = client.get("/book/B000001").get_data(as_text=True)
@@ -142,9 +142,10 @@ def test_add_page_offers_camera_and_gallery(client):
     assert 'name="front_file" accept="image/*"' in page
 
 
-def test_existing_series_are_offered_with_their_kind(client):
+def test_existing_series_are_offered_in_the_right_box(client):
     page = start(client, isbn=ISBN).get_data(as_text=True)
-    save(client, page, series_name="SF Masterworks", series_kind="publisher")
+    save(client, page, publisher_series="SF Masterworks", story_series="Book of the New Sun")
     page = start(client).get_data(as_text=True)
-    assert 'data-suggest="series"' in page
-    assert '"name": "SF Masterworks"' in page and '"kind": "publisher"' in page
+    assert 'data-suggest="story_series"' in page and 'data-suggest="publisher_series"' in page
+    assert '"publisher_series": ["SF Masterworks"]' in page
+    assert '"story_series": ["Book of the New Sun"]' in page

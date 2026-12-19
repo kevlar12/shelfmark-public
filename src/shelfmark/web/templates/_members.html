@@ -1,0 +1,31 @@
+{# A picker for books already in the library: type a title, pick it, it joins the list below. #}
+{% macro member_picker(label="Books in this set") %}
+<div class="member-picker">
+  <label for="member-search">{{ label }}</label>
+  <input id="member-search" data-suggest="books" autocomplete="off" placeholder="Type a title from your library…">
+  <ul class="members" id="member-list"></ul>
+</div>
+<script>
+  (function () {
+    var input = document.getElementById('member-search');
+    var list = document.getElementById('member-list');
+    input.addEventListener('picked', function (e) {
+      var item = e.detail;
+      input.value = '';
+      if (!item.code || list.querySelector('input[value="' + item.code + '"]')) return;
+      var li = document.createElement('li');
+      var name = document.createElement('span');
+      name.className = 'grow';
+      name.textContent = item.name;
+      var hidden = document.createElement('input');
+      hidden.type = 'hidden'; hidden.name = 'member'; hidden.value = item.code;
+      var remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'secondary small'; remove.textContent = '✕';
+      remove.setAttribute('aria-label', 'Remove');
+      remove.addEventListener('click', function () { li.remove(); });
+      li.append(name, hidden, remove);
+      list.appendChild(li);
+    });
+  })();
+</script>
+{% endmacro %}
