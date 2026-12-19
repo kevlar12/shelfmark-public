@@ -94,6 +94,13 @@ Lookup responses (`source_record`) are kept, as they work as a cache.
 *Why:* a corrected typo, or a deleted book, should not live on in suggestions and lists.
 The catalogue describes the copies I own; an edition without a copy is just a leftover.
 
+### D18 – Authors are edited in one place
+Each author on the Authors page has an edit page. Changing the name changes it on every book.
+If the new name already belongs to another author, the two are merged.
+"Sort as" overrides the default rule (last word of the name), for names like
+*Ursula K. Le Guin* or *Dante Alighieri*. ALL-CAPS values from lookups are fixed by hand:
+there were too few to justify an automatic rule, and styled names (qntm, MinaLima) would break.
+
 ## Open questions
 
 ### Q3 – Labels

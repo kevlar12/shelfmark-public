@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ person.name }} · shelfmark{% endblock %}
+{% block content %}
+<h1>Edit author</h1>
+<form method="post">
+  <label for="name">Name</label>
+  <input id="name" name="name" value="{{ person.name }}" required>
+  <p class="muted">Changes the name on every book. If another author already has this name, the two are merged.</p>
+  <label for="sort_name">Sort as (optional)</label>
+  <input id="sort_name" name="sort_name" value="{{ person.sort_name or '' }}" placeholder="e.g. Le Guin, Ursula K.">
+  <p class="muted">Leave empty to sort by the last word of the name.</p>
+  <div class="actions">
+    <button type="submit">Save</button>
+    <a class="button secondary" href="{{ url_for('authors_index') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

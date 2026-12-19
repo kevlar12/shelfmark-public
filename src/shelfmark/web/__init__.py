@@ -182,6 +182,21 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
     def authors_index():
         return render_template("authors.html", authors=catalogue.list_authors(conn()))
 
+    @app.route("/authors/<int:contributor_id>/edit", methods=["GET", "POST"])
+    def author_edit(contributor_id):
+        person = catalogue.get_contributor(conn(), contributor_id)
+        if person is None:
+            abort(404)
+        if request.method == "POST":
+            name = request.form.get("name", "").strip()
+            if not name:
+                flash("A name is required.")
+            else:
+                kept = catalogue.rename_contributor(conn(), contributor_id, name, request.form.get("sort_name"))
+                flash(f"Merged into {name}." if kept != contributor_id else "Saved.")
+                return redirect(url_for("authors_index"))
+        return render_template("author_edit.html", person=person)
+
     @app.get("/images/<path:name>")
     def image(name):
         return send_from_directory(paths.images, name)

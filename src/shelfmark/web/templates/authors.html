@@ -4,7 +4,8 @@
 <h1>Authors <span class="muted">({{ authors|length }})</span></h1>
 <ul class="index">
   {% for a in authors %}
-  <li><a href="{{ url_for('library', author=a.name) }}">{{ a.name }}</a><span class="muted">{{ a.copies }}</span></li>
+  <li><a href="{{ url_for('library', author=a.name) }}">{{ a.name }}</a>
+      <span class="muted">{{ a.copies }} · <a class="plain" href="{{ url_for('author_edit', contributor_id=a.contributor_id) }}">edit</a></span></li>
   {% endfor %}
 </ul>
 {% endblock %}
