@@ -25,6 +25,8 @@
       function choose(item) {
         input.value = item.name;
         box.hidden = true;
+        // Let other scripts react (the box set's book picker listens for this).
+        input.dispatchEvent(new CustomEvent('picked', { detail: item }));
         if (item.kind) {                       // a series: set its kind as well
           var kind = document.getElementById('series_kind');
           if (kind) kind.value = item.kind;

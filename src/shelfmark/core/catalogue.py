@@ -4,6 +4,7 @@ A "book" in the form is spread over several tables:
 work (the book itself), edition (this published form), copy (my physical book),
 contributors (authors, translators), series, images, and provenance.
 This module hides that: the web form deals with one BookInput at a time.
+Box sets (a slipcase holding several books) have their own record; see the end of the file.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ class BookInput:
     subtitle: str | None = None
     authors: list[str] = field(default_factory=list)
     translators: list[str] = field(default_factory=list)
+    illustrators: list[str] = field(default_factory=list)
     # work
     original_title: str | None = None
     original_language: str | None = None
@@ -45,10 +47,14 @@ class BookInput:
     pages: int | None = None
     edition_statement: str | None = None
     printing: str | None = None
-    # series (one per book in the form)
-    series_name: str | None = None
-    series_kind: str = "narrative"            # 'narrative' or 'publisher'
-    series_position: str | None = None
+    # series: at most one of each kind, both optional
+    story_series: str | None = None           # e.g. 'The Lord of the Rings' (belongs to the work)
+    story_number: str | None = None
+    publisher_series: str | None = None       # e.g. 'SF Masterworks' (belongs to the edition)
+    publisher_number: str | None = None
+    # box set: a set code ('S0001') or exact set title; the set's location applies
+    set_code: str | None = None
+    set_position: int | None = None
     # copy
     status: str = "owned"
     condition: str | None = None
@@ -92,25 +98,70 @@ def _set_people(conn, table: str, key: str, key_id: int, role: str, names: list[
         )
 
 
-def _set_series(conn, work_id: int, edition_id: int, book: BookInput) -> None:
-    # Remove this book from any series first, then add it to the one in the form.
-    conn.execute("DELETE FROM series_entry WHERE work_id = ? OR edition_id = ?", (work_id, edition_id))
-    if not book.series_name:
+SERIES_KINDS = {"narrative": "story", "publisher": "publisher"}   # kind -> BookInput prefix
+
+
+def _set_one_series(conn, work_id: int, edition_id: int, kind: str,
+                    name: str | None, number: str | None) -> None:
+    """Put a book in one series of this kind, or take it out (name None).
+
+    A story series hangs off the work, a publisher series off the edition.
+    """
+    conn.execute("DELETE FROM series_entry WHERE (work_id = ? OR edition_id = ?) "
+                 "AND series_id IN (SELECT series_id FROM series WHERE kind = ?)", (work_id, edition_id, kind))
+    if not name:
         return
-    kind = book.series_kind if book.series_kind in ("narrative", "publisher") else "narrative"
-    row = conn.execute("SELECT series_id FROM series WHERE name = ? AND kind = ?",
-                       (book.series_name, kind)).fetchone()
+    row = conn.execute("SELECT series_id FROM series WHERE name = ? AND kind = ?", (name, kind)).fetchone()
     series_id = row[0] if row else conn.execute(
-        "INSERT INTO series (name, kind) VALUES (?, ?)", (book.series_name, kind)).lastrowid
+        "INSERT INTO series (name, kind) VALUES (?, ?)", (name, kind)).lastrowid
     try:
-        sort_key = float(book.series_position) if book.series_position else None
+        sort_key = float(number) if number else None
     except ValueError:
         sort_key = None
     target = ("work_id", work_id) if kind == "narrative" else ("edition_id", edition_id)
     conn.execute(
         f"INSERT INTO series_entry (series_id, {target[0]}, position_label, sort_key) VALUES (?, ?, ?, ?)",
-        (series_id, target[1], book.series_position, sort_key),
+        (series_id, target[1], number, sort_key),
     )
+
+
+def _series_number(conn, work_id: int, edition_id: int, kind: str) -> str | None:
+    row = conn.execute("SELECT se.position_label FROM series_entry se JOIN series s USING (series_id) "
+                       "WHERE (se.work_id = ? OR se.edition_id = ?) AND s.kind = ?",
+                       (work_id, edition_id, kind)).fetchone()
+    return row[0] if row else None
+
+
+def _set_series(conn, work_id: int, edition_id: int, book: BookInput) -> None:
+    for kind, prefix in SERIES_KINDS.items():
+        _set_one_series(conn, work_id, edition_id, kind,
+                        getattr(book, f"{prefix}_series"), getattr(book, f"{prefix}_number"))
+
+
+def find_set(conn: sqlite3.Connection, text: str | None) -> int | None:
+    """A set's id from its code ('S0001', or 'S0001 · title' as suggested) or its exact title."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    code = text.split()[0].upper()
+    row = conn.execute("SELECT set_id FROM box_set WHERE set_code = ? OR title = ?", (code, text)).fetchone()
+    return row[0] if row else None
+
+
+def _set_membership(conn, copy_id: int, book: BookInput) -> None:
+    set_id = find_set(conn, book.set_code)
+    if set_id is None:
+        conn.execute("UPDATE copy SET set_id = NULL, set_position = NULL WHERE copy_id = ?", (copy_id,))
+        return
+    position = book.set_position
+    if position is None:
+        current = conn.execute("SELECT set_id, set_position FROM copy WHERE copy_id = ?", (copy_id,)).fetchone()
+        position = current[1] if current and current[0] == set_id else _next_set_position(conn, set_id)
+    conn.execute("UPDATE copy SET set_id = ?, set_position = ? WHERE copy_id = ?", (set_id, position, copy_id))
+
+
+def _next_set_position(conn, set_id: int) -> int:
+    return (conn.execute("SELECT max(set_position) FROM copy WHERE set_id = ?", (set_id,)).fetchone()[0] or 0) + 1
 
 
 def _record_provenance(conn, entity: str, entity_id: int, book: BookInput,
@@ -126,10 +177,13 @@ def _record_provenance(conn, entity: str, entity_id: int, book: BookInput,
         )
 
 
-def _save_photos(conn, paths: Paths, copy_id: int, copy_code: str,
-                 uploads: dict[str, Upload]) -> list[Path]:
-    """Write photos to disk and the image table. Returns the files written."""
-    folder = paths.images / copy_code
+def _save_photos(conn, paths: Paths, owner_id: int, code: str,
+                 uploads: dict[str, Upload], owner: str = "copy_id") -> list[Path]:
+    """Write photos to disk and the image table. Returns the files written.
+
+    `owner` is 'copy_id' for a book or 'set_id' for a box set; `code` names the folder.
+    """
+    folder = paths.images / code
     folder.mkdir(parents=True, exist_ok=True)
     written = []
     for view, upload in uploads.items():
@@ -140,11 +194,11 @@ def _save_photos(conn, paths: Paths, copy_id: int, copy_code: str,
         main.write_bytes(prepared.jpeg)
         thumb.write_bytes(prepared.thumb)
         written += [main, thumb]
-        conn.execute("DELETE FROM image WHERE copy_id = ? AND view = ?", (copy_id, view))
+        conn.execute(f"DELETE FROM image WHERE {owner} = ? AND view = ?", (owner_id, view))
         conn.execute(
-            "INSERT INTO image (copy_id, view, path, sha256, original_name, width, height, taken_at) "
+            f"INSERT INTO image ({owner}, view, path, sha256, original_name, width, height, taken_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (copy_id, view, f"{copy_code}/{view}.jpg", prepared.sha256, upload.filename,
+            (owner_id, view, f"{code}/{view}.jpg", prepared.sha256, upload.filename,
              prepared.width, prepared.height, prepared.taken_at),
         )
     return written
@@ -221,6 +275,7 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
 
             _set_people(conn, "work_contributor", "work_id", work_id, "author", book.authors)
             _set_people(conn, "edition_contributor", "edition_id", edition_id, "translator", book.translators)
+            _set_people(conn, "edition_contributor", "edition_id", edition_id, "illustrator", book.illustrators)
             _set_series(conn, work_id, edition_id, book)
 
             copy_code = _next_copy_code(conn)
@@ -228,6 +283,7 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
                 f"INSERT INTO copy (copy_code, edition_id, {', '.join(COPY_FIELDS)}) "
                 f"VALUES (?, ?, {', '.join('?' * len(COPY_FIELDS))})",
                 (copy_code, edition_id, *_values(book, COPY_FIELDS))).lastrowid
+            _set_membership(conn, copy_id, book)
 
             conn.execute("INSERT INTO isbn_capture (copy_id, method, raw_value) VALUES (?, ?, ?)",
                          (copy_id, book.isbn_method if book.isbn13 else "none", book.isbn13))
@@ -270,7 +326,9 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
                      (*_values(book, COPY_FIELDS), copy_id))
         _set_people(conn, "work_contributor", "work_id", work_id, "author", book.authors)
         _set_people(conn, "edition_contributor", "edition_id", edition_id, "translator", book.translators)
+        _set_people(conn, "edition_contributor", "edition_id", edition_id, "illustrator", book.illustrators)
         _set_series(conn, work_id, edition_id, book)
+        _set_membership(conn, copy_id, book)
         manual_id = conn.execute(
             "INSERT INTO source_record (source, query_isbn13, found) VALUES ('manual', ?, 1)",
             (book.isbn13,)).lastrowid
@@ -304,10 +362,21 @@ def load_book(conn: sqlite3.Connection, copy_code: str) -> dict | None:
         f"WHERE t.{key} = ? AND t.role = ? ORDER BY t.position", (kid, role))]
     book["authors"] = people("work_contributor", "work_id", book["work_id"], "author")
     book["translators"] = people("edition_contributor", "edition_id", book["edition_id"], "translator")
-    series = conn.execute(
-        "SELECT s.name, s.kind, se.position_label FROM series_entry se JOIN series s USING (series_id) "
-        "WHERE se.work_id = ? OR se.edition_id = ? LIMIT 1", (book["work_id"], book["edition_id"])).fetchone()
-    book["series_name"], book["series_kind"], book["series_position"] = series or (None, "narrative", None)
+    book["illustrators"] = people("edition_contributor", "edition_id", book["edition_id"], "illustrator")
+    for kind, prefix in SERIES_KINDS.items():
+        row = conn.execute(
+            "SELECT s.name, se.position_label FROM series_entry se JOIN series s USING (series_id) "
+            "WHERE (se.work_id = ? OR se.edition_id = ?) AND s.kind = ?",
+            (book["work_id"], book["edition_id"], kind)).fetchone()
+        book[f"{prefix}_series"], book[f"{prefix}_number"] = row or (None, None)
+    in_set = conn.execute(
+        "SELECT b.set_code, b.title, b.location, c.set_position, "
+        "(SELECT count(*) FROM copy x WHERE x.set_id = b.set_id) "
+        "FROM copy c JOIN box_set b USING (set_id) WHERE c.copy_id = ?", (book["copy_id"],)).fetchone()
+    book["set_code"], book["set_title"], set_location, book["set_position"], book["set_size"] = \
+        in_set or (None, None, None, None, 0)
+    if in_set and set_location:
+        book["location"] = set_location          # the set's location is the book's location
     book["signed"] = bool(book["signed"])
     book["photos"] = {r[0]: r[1] for r in conn.execute(
         "SELECT view, path FROM image WHERE copy_id = ?", (book["copy_id"],))}
@@ -323,8 +392,12 @@ def book_input_from(data: dict) -> BookInput:
 _AUTHORS = ("(SELECT group_concat(p.name, ', ') FROM work_contributor wc "
             "JOIN contributor p USING (contributor_id) "
             "WHERE wc.work_id = e.work_id AND wc.role = 'author' ORDER BY wc.position)")
+# The series shown on a card: the story series if there is one, otherwise the publisher series.
 _SERIES = ("SELECT {col} FROM series_entry se JOIN series s USING (series_id) "
-           "WHERE se.work_id = e.work_id OR se.edition_id = e.edition_id LIMIT 1")
+           "WHERE se.work_id = e.work_id OR se.edition_id = e.edition_id "
+           "ORDER BY s.kind = 'publisher' LIMIT 1")
+# A book in a box set is wherever the set is.
+_LOCATION = "coalesce((SELECT b.location FROM box_set b WHERE b.set_id = c.set_id), c.location)"
 SORTS = {
     "recent": "c.copy_id DESC",
     "title": "fold(e.title), c.copy_id",
@@ -355,8 +428,9 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
             "OR EXISTS (SELECT 1 FROM work_contributor wc JOIN contributor p USING (contributor_id) "
             "           WHERE wc.work_id = e.work_id AND fold(p.name) LIKE fold(?)) "
             "OR EXISTS (SELECT 1 FROM series_entry se JOIN series s USING (series_id) "
-            "           WHERE (se.work_id = e.work_id OR se.edition_id = e.edition_id) AND fold(s.name) LIKE fold(?)))")
-        params += [like, like, like, like]
+            "           WHERE (se.work_id = e.work_id OR se.edition_id = e.edition_id) AND fold(s.name) LIKE fold(?)) "
+            "OR EXISTS (SELECT 1 FROM box_set b WHERE b.set_id = c.set_id AND fold(b.title) LIKE fold(?)))")
+        params += [like, like, like, like, like]
     if author:
         where.append("EXISTS (SELECT 1 FROM work_contributor wc JOIN contributor p USING (contributor_id) "
                      "WHERE wc.work_id = e.work_id AND wc.role = 'author' AND p.name = ?)")
@@ -366,7 +440,7 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
                      "WHERE (se.work_id = e.work_id OR se.edition_id = e.edition_id) AND s.name = ?)")
         params.append(series)
     if location:
-        where.append("c.location = ?")
+        where.append(f"{_LOCATION} = ?")
         params.append(location)
 
     order = SORTS.get(sort, SORTS["recent"])
@@ -378,7 +452,7 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
         params += [series, series]
 
     rows = conn.execute(
-        "SELECT c.copy_code, e.title, e.publisher, e.publication_year, e.isbn13, c.location, "
+        f"SELECT c.copy_code, e.title, e.publisher, e.publication_year, e.isbn13, {_LOCATION} AS location, "
         f"{_AUTHORS} AS authors, "
         f"({_SERIES.format(col='s.name')}) AS series_name, "
         f"({_SERIES.format(col='se.position_label')}) AS series_position, "
@@ -492,6 +566,16 @@ def edit_series(conn: sqlite3.Connection, series_id: int, name: str, kind: str) 
         raise ValueError(f"Unknown kind: {kind}")
     with conn:
         if get_series(conn, series_id)["kind"] != kind:
+            # A book has at most one series of each kind.
+            clash = conn.execute(
+                "SELECT count(*) FROM series_entry se JOIN edition e ON e.work_id = se.work_id OR e.edition_id = se.edition_id "
+                "WHERE se.series_id = ? AND EXISTS (SELECT 1 FROM series_entry o JOIN series s USING (series_id) "
+                "WHERE s.kind = ? AND (o.work_id = e.work_id OR o.edition_id = e.edition_id))",
+                (series_id, kind)).fetchone()[0]
+            if clash:
+                label = "story" if kind == "narrative" else "publisher"
+                raise ValueError(f"Some books in this series already have a {label} series, "
+                                 f"so it cannot become one.")
             _change_kind(conn, series_id, kind)
         other = conn.execute("SELECT series_id FROM series WHERE name = ? AND kind = ? AND series_id <> ?",
                              (name, kind, series_id)).fetchone()
@@ -523,11 +607,13 @@ class BatchChange:
     publisher: str | None = None
     series_name: str | None = None
     series_kind: str = "narrative"
-    remove_from_series: bool = False
+    remove_from_series: bool = False          # of the kind above
+    set_code: str | None = None               # put the books in this box set
+    remove_from_set: bool = False
 
     def is_empty(self) -> bool:
         return not (self.location or self.status or self.acquired_from or self.publisher
-                    or self.series_name or self.remove_from_series)
+                    or self.series_name or self.remove_from_series or self.set_code or self.remove_from_set)
 
 
 def batch_update(conn: sqlite3.Connection, copy_codes: list[str], change: BatchChange) -> int:
@@ -538,6 +624,11 @@ def batch_update(conn: sqlite3.Connection, copy_codes: list[str], change: BatchC
     """
     if change.status and change.status not in BATCH_STATUSES:
         raise ValueError(f"Unknown status: {change.status}")
+    set_id = None
+    if change.set_code:
+        set_id = find_set(conn, change.set_code)
+        if set_id is None:
+            raise ValueError(f"No box set called {change.set_code}.")
     q = ",".join("?" * len(copy_codes))
     rows = conn.execute(f"SELECT c.copy_id, e.edition_id, e.work_id FROM copy c "
                         f"JOIN edition e USING (edition_id) WHERE c.copy_code IN ({q})", copy_codes).fetchall() \
@@ -559,10 +650,151 @@ def batch_update(conn: sqlite3.Connection, copy_codes: list[str], change: BatchC
                 conn.execute("INSERT OR REPLACE INTO field_provenance (entity, entity_id, field, record_id, rule) "
                              "VALUES ('edition', ?, 'publisher', ?, 'manual')", (edition_id, manual_id))
             if change.remove_from_series or change.series_name:
-                old = conn.execute("SELECT position_label FROM series_entry WHERE work_id = ? OR edition_id = ?",
-                                   (work_id, edition_id)).fetchone()
-                _set_series(conn, work_id, edition_id, BookInput(
-                    title="", series_name=None if change.remove_from_series else change.series_name,
-                    series_kind=change.series_kind, series_position=old[0] if old else None))
+                kind = change.series_kind if change.series_kind in SERIES_KINDS else "narrative"
+                _set_one_series(conn, work_id, edition_id, kind,
+                                None if change.remove_from_series else change.series_name,
+                                _series_number(conn, work_id, edition_id, kind))
+            if change.remove_from_set:
+                conn.execute("UPDATE copy SET set_id = NULL, set_position = NULL WHERE copy_id = ?", (copy_id,))
+            elif set_id is not None:
+                current = conn.execute("SELECT set_id FROM copy WHERE copy_id = ?", (copy_id,)).fetchone()[0]
+                if current != set_id:
+                    conn.execute("UPDATE copy SET set_id = ?, set_position = ? WHERE copy_id = ?",
+                                 (set_id, _next_set_position(conn, set_id), copy_id))
         prune_orphans(conn)
     return len(rows)
+
+
+# ---------------------------------------------------------------- box sets
+
+SET_FIELDS = ("title", "subtitle", "isbn13", "publisher", "publication_year", "location", "notes")
+
+
+@dataclass
+class SetInput:
+    """A box set. Only the title is required."""
+    title: str
+    subtitle: str | None = None
+    isbn13: str | None = None
+    publisher: str | None = None
+    publication_year: int | None = None
+    location: str | None = None
+    notes: str | None = None
+
+
+def _next_set_code(conn: sqlite3.Connection) -> str:
+    last = conn.execute("SELECT max(set_id) FROM box_set").fetchone()[0] or 0
+    return f"S{last + 1:04d}"
+
+
+def _set_id(conn, set_code: str) -> int:
+    row = conn.execute("SELECT set_id FROM box_set WHERE set_code = ?", (set_code,)).fetchone()
+    if row is None:
+        raise KeyError(set_code)
+    return row[0]
+
+
+def save_set(conn: sqlite3.Connection, paths: Paths, box: SetInput,
+             uploads: dict[str, Upload] | None = None, members: list[str] | None = None) -> str:
+    """Add a box set, optionally with books already in the catalogue. Returns its code, e.g. 'S0001'."""
+    if not box.title or not box.title.strip():
+        raise ValueError("A title is required.")
+    written: list[Path] = []
+    try:
+        with conn:
+            code = _next_set_code(conn)
+            set_id = conn.execute(
+                f"INSERT INTO box_set (set_code, {', '.join(SET_FIELDS)}) "
+                f"VALUES (?, {', '.join('?' * len(SET_FIELDS))})",
+                (code, *[getattr(box, n) or None for n in SET_FIELDS])).lastrowid
+            _attach(conn, set_id, members or [])
+            written = _save_photos(conn, paths, set_id, code, uploads or {}, owner="set_id")
+        return code
+    except Exception:
+        for f in written:
+            f.unlink(missing_ok=True)
+        raise
+
+
+def update_set(conn: sqlite3.Connection, paths: Paths, set_code: str, box: SetInput,
+               uploads: dict[str, Upload] | None = None) -> None:
+    set_id = _set_id(conn, set_code)
+    with conn:
+        conn.execute(f"UPDATE box_set SET {', '.join(f'{n} = ?' for n in SET_FIELDS)}, "
+                     "updated_at = datetime('now') WHERE set_id = ?",
+                     (*[getattr(box, n) or None for n in SET_FIELDS], set_id))
+        _save_photos(conn, paths, set_id, set_code, uploads or {}, owner="set_id")
+
+
+def delete_set(conn: sqlite3.Connection, paths: Paths, set_code: str) -> None:
+    """Remove a box set and its photos. Its books stay in the catalogue, out of any set."""
+    set_id = _set_id(conn, set_code)
+    with conn:
+        # Books keep the set's location, so they don't seem to vanish from their shelf.
+        conn.execute("UPDATE copy SET location = coalesce((SELECT location FROM box_set WHERE set_id = ?), location), "
+                     "set_id = NULL, set_position = NULL WHERE set_id = ?", (set_id, set_id))
+        conn.execute("DELETE FROM image WHERE set_id = ?", (set_id,))
+        conn.execute("DELETE FROM box_set WHERE set_id = ?", (set_id,))
+    shutil.rmtree(paths.images / set_code, ignore_errors=True)
+
+
+def _attach(conn, set_id: int, copy_codes: list[str]) -> int:
+    """Add books to the end of a set, in the order given. Books already in it stay where they are."""
+    n = 0
+    for code in copy_codes:
+        row = conn.execute("SELECT copy_id, set_id FROM copy WHERE copy_code = ?", (code,)).fetchone()
+        if row is None or row[1] == set_id:
+            continue
+        conn.execute("UPDATE copy SET set_id = ?, set_position = ? WHERE copy_id = ?",
+                     (set_id, _next_set_position(conn, set_id), row[0]))
+        n += 1
+    return n
+
+
+def attach_to_set(conn: sqlite3.Connection, set_code: str, copy_codes: list[str]) -> int:
+    """Add books to the end of a set. Returns how many were added."""
+    with conn:
+        return _attach(conn, _set_id(conn, set_code), copy_codes)
+
+
+def detach_from_set(conn: sqlite3.Connection, set_code: str, copy_code: str) -> None:
+    """Take one book out of a set. It keeps the set's location."""
+    set_id = _set_id(conn, set_code)
+    with conn:
+        conn.execute("UPDATE copy SET location = coalesce((SELECT location FROM box_set WHERE set_id = ?), location), "
+                     "set_id = NULL, set_position = NULL WHERE set_id = ? AND copy_code = ?",
+                     (set_id, set_id, copy_code))
+
+
+def reorder_set(conn: sqlite3.Connection, set_code: str, positions: dict[str, int]) -> None:
+    """Set the position of books in a set, e.g. {'B000023': 1, 'B000024': 2}."""
+    set_id = _set_id(conn, set_code)
+    with conn:
+        for code, position in positions.items():
+            conn.execute("UPDATE copy SET set_position = ? WHERE set_id = ? AND copy_code = ?",
+                         (position, set_id, code))
+
+
+def load_set(conn: sqlite3.Connection, set_code: str) -> dict | None:
+    """A set with its photos and its books in order."""
+    row = conn.execute(f"SELECT set_id, set_code, {', '.join(SET_FIELDS)} FROM box_set WHERE set_code = ?",
+                       (set_code,)).fetchone()
+    if row is None:
+        return None
+    box = dict(row)
+    box["photos"] = {r[0]: r[1] for r in conn.execute(
+        "SELECT view, path FROM image WHERE set_id = ?", (box["set_id"],))}
+    box["books"] = [dict(r) for r in conn.execute(
+        f"SELECT c.copy_code, c.set_position, e.title, {_AUTHORS} AS authors, "
+        "(SELECT path FROM image i WHERE i.copy_id = c.copy_id AND i.view = 'front') AS front "
+        "FROM copy c JOIN edition e USING (edition_id) WHERE c.set_id = ? "
+        "ORDER BY c.set_position IS NULL, c.set_position, c.copy_id", (box["set_id"],))]
+    return box
+
+
+def list_sets(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT b.set_code, b.title, b.location, count(c.copy_id) AS books, "
+        "(SELECT path FROM image i WHERE i.set_id = b.set_id AND i.view = 'front') AS front "
+        "FROM box_set b LEFT JOIN copy c USING (set_id) GROUP BY b.set_id ORDER BY fold(b.title)").fetchall()
+    return [dict(r) for r in rows]

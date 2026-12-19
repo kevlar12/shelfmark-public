@@ -109,6 +109,16 @@ then change location, status, acquired from, publisher or series for all of them
 Empty fields mean "leave as it is", so a batch edit never blanks anything by accident.
 Publisher and series belong to the edition or work, so other copies of it change too.
 
+### D20 – Box sets, and one series of each kind
+A box set is its own record in the holdings layer (S0001), with photos, ISBN and a location
+that applies to all its books. Tick "This is a box set" on the Add page; attach existing books
+while logging it or later from its page, or log new books straight into it.
+Chosen over grouping books with a publisher series because a set is a physical object with
+its own ISBN and photos, and because a series is needed for the books' own order
+(The History of Middle-earth #1–12 spread over four sets of three).
+The book form now has a story series and a publisher series, both optional, instead of one
+series with a kind. Illustrators attach to the edition, like translators.
+
 ## Open questions
 
 ### Q3 – Labels

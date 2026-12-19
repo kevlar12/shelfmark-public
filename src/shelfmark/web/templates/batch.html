@@ -27,7 +27,12 @@
       </select></div>
   </div>
   <p class="muted">Moving to a series keeps each book's number.</p>
-  <label class="check"><input type="checkbox" name="remove_from_series" value="1"> Remove these books from their series</label>
+  <label class="check"><input type="checkbox" name="remove_from_series" value="1"> Remove these books from their series of the kind above</label>
+  <div class="row">
+    <div><label for="set_code">Put in box set</label><input id="set_code" name="set_code" data-suggest="sets" autocomplete="off"></div>
+  </div>
+  <label class="check"><input type="checkbox" name="remove_from_set" value="1"> Take these books out of their box set</label>
+  <p class="muted">Books in a box set use the set's location; change it on the set's page.</p>
   <div class="actions">
     <button type="submit">Apply to {{ books|length }} book{{ "s" if books|length != 1 }}</button>
     <a class="button secondary" href="{{ back }}">Cancel</a>

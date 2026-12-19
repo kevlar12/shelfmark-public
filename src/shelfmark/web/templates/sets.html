@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Box sets · shelfmark{% endblock %}
+{% block content %}
+<h1>Box sets <span class="muted">({{ sets|length }})</span></h1>
+{% if not sets %}<p class="muted">No box sets yet. Tick "This is a box set" when you <a href="{{ url_for('add') }}">add</a> one.</p>{% endif %}
+<div class="grid">
+  {% for s in sets %}
+  <a class="card" href="{{ url_for('set_page', code=s.set_code) }}">
+    {% if s.front %}<img src="{{ url_for('image', name=s.front|thumb) }}" alt="" loading="lazy">{% else %}<div class="noimg"></div>{% endif %}
+    <div class="t">{{ s.title }}</div>
+    <div class="a">{{ s.books }} book{{ "s" if s.books != 1 }} · {{ s.set_code }}{% if s.location %} · {{ s.location }}{% endif %}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

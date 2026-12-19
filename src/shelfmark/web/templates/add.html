@@ -2,10 +2,16 @@
 {% from "_slot.html" import photo_slot %}
 {% block title %}Add a book · shelfmark{% endblock %}
 {% block content %}
-<h1>Add a book</h1>
+<h1>{% if box %}Add a book to {{ box.title }}{% else %}Add a book{% endif %}</h1>
 <p class="muted">Take or choose a photo for each slot. Front and back are needed; the rest help.
 A close-up of the barcode is the most reliable way to get the ISBN.</p>
-<form method="post" enctype="multipart/form-data">
+<form method="post" enctype="multipart/form-data" action="{{ url_for('add') }}">
+  {% if box %}<input type="hidden" name="set" value="{{ box.set_code }}">
+  {% else %}
+  <label class="check"><input type="checkbox" name="is_set" value="1"> This is a box set</label>
+  <p class="muted">For a box set, photograph the case: only the front is needed. You can attach the
+  books after, or add them later from the set's page.</p>
+  {% endif %}
   {% for view in views %}{{ photo_slot(view, view in required) }}{% endfor %}
   <label for="isbn">ISBN (optional, if there is no barcode photo)</label>
   <input type="text" id="isbn" name="isbn" inputmode="numeric" autocomplete="off">
