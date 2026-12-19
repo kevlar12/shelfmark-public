@@ -24,11 +24,23 @@ def fold(text) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold()
 
 
+def name_sort_key(name, sort_name=None) -> str:
+    """How a person sorts: their 'sort as' value if set, otherwise by the last word of the name.
+
+    'Steven Erikson' -> 'erikson steven erikson'; with sort_name 'Le Guin, Ursula K.' -> 'le guin, ursula k.'
+    """
+    if sort_name:
+        return fold(sort_name)
+    words = (name or "").split()
+    return f"{fold(words[-1])} {fold(name)}" if words else ""
+
+
 def connect(db_path: Path) -> sqlite3.Connection:
     """Open the database with the settings shelfmark relies on."""
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.create_function("fold", 1, fold, deterministic=True)
+    conn.create_function("name_sort_key", 2, name_sort_key, deterministic=True)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     return conn

@@ -328,7 +328,11 @@ _SERIES = ("SELECT {col} FROM series_entry se JOIN series s USING (series_id) "
 SORTS = {
     "recent": "c.copy_id DESC",
     "title": "fold(e.title), c.copy_id",
-    "author": f"fold({_AUTHORS}), fold(e.title)",
+    # by the first author's surname (or their 'sort as' value), then title
+    "author": ("(SELECT name_sort_key(p.name, p.sort_name) FROM work_contributor wc "
+               "JOIN contributor p USING (contributor_id) "
+               "WHERE wc.work_id = e.work_id AND wc.role = 'author' ORDER BY wc.position LIMIT 1), "
+               "fold(e.title)"),
 }
 
 
@@ -397,12 +401,49 @@ def list_series(conn: sqlite3.Connection) -> list[dict]:
 
 
 def list_authors(conn: sqlite3.Connection) -> list[dict]:
-    """Every author, with how many copies, sorted by surname (the last word of the name)."""
+    """Every author, with how many copies, sorted by surname or by their 'sort as' value."""
     rows = conn.execute(
-        "SELECT p.name, count(DISTINCT c.copy_id) AS copies FROM contributor p "
+        "SELECT p.contributor_id, p.name, p.sort_name, count(DISTINCT c.copy_id) AS copies "
+        "FROM contributor p "
         "JOIN work_contributor wc USING (contributor_id) "
         "JOIN edition e ON e.work_id = wc.work_id "
         "JOIN copy c ON c.edition_id = e.edition_id "
-        "WHERE wc.role = 'author' GROUP BY p.contributor_id").fetchall()
-    from shelfmark.core.db import fold
-    return sorted((dict(r) for r in rows), key=lambda r: (fold(r["name"].split()[-1]), fold(r["name"])))
+        "WHERE wc.role = 'author' GROUP BY p.contributor_id "
+        "ORDER BY name_sort_key(p.name, p.sort_name)").fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_contributor(conn: sqlite3.Connection, contributor_id: int) -> dict | None:
+    row = conn.execute("SELECT contributor_id, name, sort_name FROM contributor WHERE contributor_id = ?",
+                       (contributor_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def rename_contributor(conn: sqlite3.Connection, contributor_id: int, name: str,
+                       sort_name: str | None) -> int:
+    """Rename a person everywhere, and set how they sort.
+
+    If another person already has the new name, the two are merged: every book
+    moves to that person, and this one is removed. Returns the id that remains.
+    """
+    name = name.strip()
+    sort_name = (sort_name or "").strip() or None
+    if not name:
+        raise ValueError("A name is required.")
+    with conn:
+        other = conn.execute("SELECT contributor_id FROM contributor WHERE name = ? AND contributor_id <> ?",
+                             (name, contributor_id)).fetchone()
+        if other is None:
+            conn.execute("UPDATE contributor SET name = ?, sort_name = ? WHERE contributor_id = ?",
+                         (name, sort_name, contributor_id))
+            return contributor_id
+        target = other[0]
+        for table in ("work_contributor", "edition_contributor"):
+            # OR IGNORE: if both people were on the same book, keep one link, then drop the rest.
+            conn.execute(f"UPDATE OR IGNORE {table} SET contributor_id = ? WHERE contributor_id = ?",
+                         (target, contributor_id))
+            conn.execute(f"DELETE FROM {table} WHERE contributor_id = ?", (contributor_id,))
+        if sort_name:
+            conn.execute("UPDATE contributor SET sort_name = ? WHERE contributor_id = ?", (sort_name, target))
+        prune_orphans(conn)
+        return target
