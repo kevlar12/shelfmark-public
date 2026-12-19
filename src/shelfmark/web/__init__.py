@@ -18,10 +18,11 @@ import shutil
 import time
 from pathlib import Path
 
-from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, send_from_directory, url_for
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template, request,
+                   send_from_directory, url_for)
 
 from shelfmark.config import get_paths
-from shelfmark.core import catalogue, db, isbn as isbn_tools, refill
+from shelfmark.core import catalogue, db, export, isbn as isbn_tools, refill
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core.lookup import lookup, match_existing
@@ -209,8 +210,9 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None)
         # For each active filter, the address of this page without it (the ✕ on its label).
         remove = {key: url_for("library", sort=sort, **{k: v for k, v in filters.items() if v and k != key})
                   for key, value in filters.items() if value}
+        export_url = url_for("export_page", sort=sort, **{k: v for k, v in filters.items() if v})
         return render_template("library.html", books=books, total=total, filters=filters,
-                               remove=remove, sort=sort, sorts=list(catalogue.SORTS))
+                               remove=remove, sort=sort, sorts=list(catalogue.SORTS), export_url=export_url)
 
     @app.get("/series")
     def series_index():
@@ -393,6 +395,45 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None)
         shutil.rmtree(folder, ignore_errors=True)
         flash(f"Saved as {code}.")
         return redirect(url_for("book_page", code=code))
+
+    # ------------------------------------------------------------ export
+
+    FILTERS = ("q", "author", "series", "location")
+
+    def export_selection() -> tuple[list[str], dict]:
+        """The books to export: a selection (code=…) or the library's current filters.
+
+        Returns the copy codes and the parameters that describe them, to pass along.
+        """
+        codes = request.args.getlist("code")
+        if codes:
+            return codes, {"code": codes}
+        filters = {k: request.args.get(k, "").strip() or None for k in FILTERS}
+        sort = request.args.get("sort", "title")
+        books = catalogue.list_books(conn(), sort=sort, **filters)
+        return [b["copy_code"] for b in books], {"sort": sort, **{k: v for k, v in filters.items() if v}}
+
+    @app.get("/export")
+    def export_page():
+        codes, carry = export_selection()
+        filters = {k: v for k, v in carry.items() if k in FILTERS}
+        return render_template("export.html", count=len(codes), carry=carry, filters=filters,
+                               selected="code" in carry, columns=export.COLUMNS, groups=export.GROUPS,
+                               defaults=list(export.DEFAULTS))
+
+    @app.get("/export/download")
+    def export_download():
+        codes, _ = export_selection()
+        columns = [c for c in export.KEYS if c in request.args.getlist("col")] or list(export.DEFAULTS)
+        books = export.rows(conn(), codes)
+        stamp = time.strftime("%Y-%m-%d")
+        if request.args.get("format") == "json":
+            body, kind, name = export.to_json(books, columns), "application/json", f"shelfmark-{stamp}.json"
+        else:
+            separator = request.args.get("sep", "; ") or "; "
+            body = export.to_csv(books, columns, separator=separator, excel=request.args.get("excel") == "1")
+            kind, name = "text/csv; charset=utf-8", f"shelfmark-{stamp}.csv"
+        return Response(body, mimetype=kind, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/lookup-again")
     def lookup_again():

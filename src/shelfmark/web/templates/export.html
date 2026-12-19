@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Export · shelfmark{% endblock %}
+{% block content %}
+<h1>Export {{ count }} book{{ "s" if count != 1 }}</h1>
+<p class="muted">
+  {% if selected %}The books you selected.
+  {% elif filters %}The books matching {% for k, v in filters.items() %}{{ k|label|lower }} “{{ v }}”{{ ", " if not loop.last }}{% endfor %}.
+  {% else %}Your whole library.{% endif %}
+</p>
+
+<form method="get" action="{{ url_for('export_download') }}" id="export">
+  {% for k, v in carry.items() %}
+    {% if v is string %}<input type="hidden" name="{{ k }}" value="{{ v }}">
+    {% else %}{% for x in v %}<input type="hidden" name="{{ k }}" value="{{ x }}">{% endfor %}{% endif %}
+  {% endfor %}
+
+  <h2>Format</h2>
+  <label class="check"><input type="radio" name="format" value="csv" checked> CSV, for a spreadsheet</label>
+  <label class="check"><input type="radio" name="format" value="json"> JSON, for programs (lists stay lists)</label>
+
+  <h2>Columns</h2>
+  <div class="actions" style="margin-top:0">
+    <button type="button" class="secondary small" data-cols="defaults">Defaults</button>
+    <button type="button" class="secondary small" data-cols="all">All</button>
+    <button type="button" class="secondary small" data-cols="none">None</button>
+  </div>
+  {% for group in groups %}
+    <h3 class="muted">{{ group }}</h3>
+    <div class="cols">
+    {% for key, label, g, default in columns if g == group %}
+      <label class="check"><input type="checkbox" name="col" value="{{ key }}" {% if default %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+    </div>
+  {% endfor %}
+
+  <h2>Options</h2>
+  <div class="row">
+    <div><label for="sep">Between names in a list (CSV)</label>
+      <select id="sep" name="sep">
+        <option value="; ">Semicolon: Pratchett; Gaiman</option>
+        <option value=" | ">Bar: Pratchett | Gaiman</option>
+        <option value=", ">Comma: Pratchett, Gaiman</option>
+      </select></div>
+  </div>
+  <label class="check"><input type="checkbox" name="excel" value="1" checked> Excel-friendly (keeps accents such as Doré when opened in Excel)</label>
+  <p class="muted">Your choices are remembered in this browser for next time.</p>
+
+  <div class="actions">
+    <button type="submit">Download</button>
+    <a class="button secondary" href="{{ url_for('library', **filters) }}">Back</a>
+  </div>
+</form>
+
+<script>
+  (function () {
+    var form = document.getElementById('export');
+    var KEY = 'shelfmark-export';
+    var DEFAULTS = {{ defaults|tojson }};
+    var boxes = form.querySelectorAll('input[name=col]');
+
+    function setCols(list) { boxes.forEach(function (b) { b.checked = list.indexOf(b.value) !== -1; }); }
+
+    // Restore the last export's choices (browser storage can be missing or blocked).
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (saved) {
+        if (saved.cols) setCols(saved.cols);
+        if (saved.format) form.querySelector('input[name=format][value="' + saved.format + '"]').checked = true;
+        if (saved.sep) form.sep.value = saved.sep;
+        if (typeof saved.excel === 'boolean') form.excel.checked = saved.excel;
+      }
+    } catch (e) {}
+
+    form.querySelectorAll('[data-cols]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var which = button.getAttribute('data-cols');
+        setCols(which === 'all' ? Array.prototype.map.call(boxes, function (b) { return b.value; })
+                : which === 'none' ? [] : DEFAULTS);
+      });
+    });
+
+    form.addEventListener('submit', function (e) {
+      var cols = Array.prototype.filter.call(boxes, function (b) { return b.checked; })
+                      .map(function (b) { return b.value; });
+      if (!cols.length) { e.preventDefault(); alert('Tick at least one column.'); return; }
+      try {
+        localStorage.setItem(KEY, JSON.stringify({
+          cols: cols, format: form.querySelector('input[name=format]:checked').value,
+          sep: form.sep.value, excel: form.excel.checked }));
+      } catch (err) {}
+    });
+  })();
+</script>
+{% endblock %}
