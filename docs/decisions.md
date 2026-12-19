@@ -101,6 +101,14 @@ If the new name already belongs to another author, the two are merged.
 *Ursula K. Le Guin* or *Dante Alighieri*. ALL-CAPS values from lookups are fixed by hand:
 there were too few to justify an automatic rule, and styled names (qntm, MinaLima) would break.
 
+### D19 – Series editing and batch edits
+Each series has an edit page like authors: rename, merge into an existing series of the
+same kind, or change its kind. Merging and moving keep each book's number.
+The library has a Select mode: tick books (or "Select all" on a search or filter),
+then change location, status, acquired from, publisher or series for all of them.
+Empty fields mean "leave as it is", so a batch edit never blanks anything by accident.
+Publisher and series belong to the edition or work, so other copies of it change too.
+
 ## Open questions
 
 ### Q3 – Labels

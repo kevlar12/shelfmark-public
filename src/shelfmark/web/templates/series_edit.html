@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ series.name }} · shelfmark{% endblock %}
+{% block content %}
+<h1>Edit series</h1>
+<form method="post">
+  <label for="name">Name</label>
+  <input id="name" name="name" value="{{ series.name }}" required data-suggest="series" autocomplete="off">
+  <p class="muted">Changes the name for every book in it. If another series of the same kind
+     already has this name, the two are merged and each book keeps its number.</p>
+  <label for="series_kind">Kind</label>
+  <select id="series_kind" name="kind">
+    <option value="narrative" {% if series.kind == 'narrative' %}selected{% endif %}>Story series (e.g. Malazan)</option>
+    <option value="publisher" {% if series.kind == 'publisher' %}selected{% endif %}>Publisher series (e.g. SF Masterworks)</option>
+  </select>
+  <div class="actions">
+    <button type="submit">Save</button>
+    <a class="button secondary" href="{{ url_for('library', series=series.name) }}">Show its books</a>
+    <a class="button secondary" href="{{ url_for('series_index') }}">Cancel</a>
+  </div>
+</form>
+<script id="hints" type="application/json">{{ hints|tojson }}</script>
+{% include "_suggest.js.html" %}
+{% endblock %}

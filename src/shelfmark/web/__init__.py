@@ -178,6 +178,45 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
     def series_index():
         return render_template("series.html", series=catalogue.list_series(conn()))
 
+    @app.route("/series/<int:series_id>/edit", methods=["GET", "POST"])
+    def series_edit(series_id):
+        series = catalogue.get_series(conn(), series_id)
+        if series is None:
+            abort(404)
+        if request.method == "POST":
+            name = request.form.get("name", "").strip()
+            if not name:
+                flash("A name is required.")
+            else:
+                kept = catalogue.edit_series(conn(), series_id, name, request.form.get("kind", series["kind"]))
+                flash(f"Merged into {name}." if kept != series_id else "Saved.")
+                return redirect(url_for("series_index"))
+        return render_template("series_edit.html", series=series, hints=suggestions())
+
+    @app.route("/batch", methods=["GET", "POST"])
+    def batch():
+        codes = request.values.getlist("code")
+        books = [b for b in (catalogue.load_book(conn(), c) for c in codes) if b]
+        if not books:
+            flash("No books selected.")
+            return redirect(url_for("library"))
+        if request.method == "POST":
+            f = lambda k: request.form.get(k, "").strip() or None
+            change = catalogue.BatchChange(
+                location=f("location"), status=f("status"), acquired_from=f("acquired_from"),
+                publisher=f("publisher"), series_name=f("series_name"),
+                series_kind=request.form.get("series_kind", "narrative"),
+                remove_from_series=request.form.get("remove_from_series") == "1")
+            if change.is_empty():
+                flash("Nothing to change: every field was left empty.")
+            else:
+                n = catalogue.batch_update(conn(), [b["copy_code"] for b in books], change)
+                flash(f"Changed {n} book{'s' if n != 1 else ''}.")
+                return redirect(request.form.get("back") or url_for("library"))
+        return render_template("batch.html", books=books, hints=suggestions(),
+                               back=request.values.get("back") or url_for("library"),
+                               statuses=catalogue.BATCH_STATUSES)
+
     @app.get("/authors")
     def authors_index():
         return render_template("authors.html", authors=catalogue.list_authors(conn()))

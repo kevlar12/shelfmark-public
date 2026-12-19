@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ books|length }} books · shelfmark{% endblock %}
+{% block content %}
+<h1>Edit {{ books|length }} book{{ "s" if books|length != 1 }}</h1>
+<details class="chosen">
+  <summary>Show the books</summary>
+  <ul>{% for b in books %}<li>{{ b.title }} <span class="muted">{{ b.copy_code }}</span></li>{% endfor %}</ul>
+</details>
+<p class="note">Fill in only what should change. Empty fields are left as they are on each book.</p>
+<form method="post">
+  {% for b in books %}<input type="hidden" name="code" value="{{ b.copy_code }}">{% endfor %}
+  <input type="hidden" name="back" value="{{ back }}">
+  <div class="row">
+    <div><label for="location">Location</label><input id="location" name="location" data-suggest="locations" autocomplete="off"></div>
+    <div><label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="">(leave as it is)</option>
+        {% for s in statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      </select></div>
+    <div><label for="acquired_from">Acquired from</label><input id="acquired_from" name="acquired_from" autocomplete="off"></div>
+    <div><label for="publisher">Publisher</label><input id="publisher" name="publisher" data-suggest="publishers" autocomplete="off"></div>
+    <div><label for="series_name">Move to series</label><input id="series_name" name="series_name" data-suggest="series" autocomplete="off"></div>
+    <div><label for="series_kind">Kind</label>
+      <select id="series_kind" name="series_kind">
+        <option value="narrative">Story series (e.g. Malazan)</option>
+        <option value="publisher">Publisher series (e.g. SF Masterworks)</option>
+      </select></div>
+  </div>
+  <p class="muted">Moving to a series keeps each book's number.</p>
+  <label class="check"><input type="checkbox" name="remove_from_series" value="1"> Remove these books from their series</label>
+  <div class="actions">
+    <button type="submit">Apply to {{ books|length }} book{{ "s" if books|length != 1 }}</button>
+    <a class="button secondary" href="{{ back }}">Cancel</a>
+  </div>
+</form>
+<script id="hints" type="application/json">{{ hints|tojson }}</script>
+{% include "_suggest.js.html" %}
+{% endblock %}

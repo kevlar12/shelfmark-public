@@ -392,7 +392,7 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
 def list_series(conn: sqlite3.Connection) -> list[dict]:
     """Every series, with how many of my copies belong to it."""
     rows = conn.execute(
-        "SELECT s.name, s.kind, count(DISTINCT c.copy_id) AS copies FROM series s "
+        "SELECT s.series_id, s.name, s.kind, count(DISTINCT c.copy_id) AS copies FROM series s "
         "JOIN series_entry se USING (series_id) "
         "JOIN edition e ON e.edition_id = se.edition_id OR e.work_id = se.work_id "
         "JOIN copy c ON c.edition_id = e.edition_id "
@@ -447,3 +447,122 @@ def rename_contributor(conn: sqlite3.Connection, contributor_id: int, name: str,
             conn.execute("UPDATE contributor SET sort_name = ? WHERE contributor_id = ?", (sort_name, target))
         prune_orphans(conn)
         return target
+
+
+# ---------------------------------------------------------------- series editing
+
+def get_series(conn: sqlite3.Connection, series_id: int) -> dict | None:
+    row = conn.execute("SELECT series_id, name, kind FROM series WHERE series_id = ?", (series_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def _change_kind(conn, series_id: int, kind: str) -> None:
+    """Move a series' entries between works (story series) and editions (publisher series)."""
+    if kind == "publisher":
+        # One entry per edition of each work, keeping the number.
+        conn.execute(
+            "INSERT INTO series_entry (series_id, edition_id, position_label, sort_key) "
+            "SELECT se.series_id, e.edition_id, se.position_label, se.sort_key "
+            "FROM series_entry se JOIN edition e ON e.work_id = se.work_id "
+            "WHERE se.series_id = ? AND se.work_id IS NOT NULL", (series_id,))
+        conn.execute("DELETE FROM series_entry WHERE series_id = ? AND work_id IS NOT NULL", (series_id,))
+    else:
+        # One entry per work; if several editions of a work were listed, keep the first.
+        conn.execute(
+            # (SQLite takes the other columns from the row that has the min().)
+            "INSERT INTO series_entry (series_id, work_id, position_label, sort_key) "
+            "SELECT series_id, work_id, position_label, sort_key FROM ("
+            "  SELECT se.series_id, e.work_id, se.position_label, se.sort_key, min(se.series_entry_id) "
+            "  FROM series_entry se JOIN edition e ON e.edition_id = se.edition_id "
+            "  WHERE se.series_id = ? AND se.edition_id IS NOT NULL GROUP BY e.work_id)", (series_id,))
+        conn.execute("DELETE FROM series_entry WHERE series_id = ? AND edition_id IS NOT NULL", (series_id,))
+    conn.execute("UPDATE series SET kind = ? WHERE series_id = ?", (kind, series_id))
+
+
+def edit_series(conn: sqlite3.Connection, series_id: int, name: str, kind: str) -> int:
+    """Rename a series and set its kind.
+
+    If another series of that kind already has the new name, the two are merged:
+    every book moves to that series, keeping its number. Returns the id that remains.
+    """
+    name = name.strip()
+    if not name:
+        raise ValueError("A name is required.")
+    if kind not in ("narrative", "publisher"):
+        raise ValueError(f"Unknown kind: {kind}")
+    with conn:
+        if get_series(conn, series_id)["kind"] != kind:
+            _change_kind(conn, series_id, kind)
+        other = conn.execute("SELECT series_id FROM series WHERE name = ? AND kind = ? AND series_id <> ?",
+                             (name, kind, series_id)).fetchone()
+        if other is None:
+            conn.execute("UPDATE series SET name = ? WHERE series_id = ?", (name, series_id))
+            return series_id
+        target = other[0]
+        # Books already in the target series keep their entry there.
+        conn.execute(
+            "DELETE FROM series_entry WHERE series_id = ? AND EXISTS (SELECT 1 FROM series_entry t "
+            "WHERE t.series_id = ? AND (t.work_id = series_entry.work_id OR t.edition_id = series_entry.edition_id))",
+            (series_id, target))
+        conn.execute("UPDATE series_entry SET series_id = ? WHERE series_id = ?", (target, series_id))
+        prune_orphans(conn)
+        return target
+
+
+# ---------------------------------------------------------------- batch editing
+
+BATCH_STATUSES = ("owned", "lent", "gone")
+
+
+@dataclass
+class BatchChange:
+    """What to change on several copies at once. None means leave as it is."""
+    location: str | None = None
+    status: str | None = None
+    acquired_from: str | None = None
+    publisher: str | None = None
+    series_name: str | None = None
+    series_kind: str = "narrative"
+    remove_from_series: bool = False
+
+    def is_empty(self) -> bool:
+        return not (self.location or self.status or self.acquired_from or self.publisher
+                    or self.series_name or self.remove_from_series)
+
+
+def batch_update(conn: sqlite3.Connection, copy_codes: list[str], change: BatchChange) -> int:
+    """Apply one change to many copies. Returns how many copies were found and changed.
+
+    Moving books to a series keeps each book's number. Publisher and series belong to the
+    edition or work, so other copies of the same edition change with them.
+    """
+    if change.status and change.status not in BATCH_STATUSES:
+        raise ValueError(f"Unknown status: {change.status}")
+    q = ",".join("?" * len(copy_codes))
+    rows = conn.execute(f"SELECT c.copy_id, e.edition_id, e.work_id FROM copy c "
+                        f"JOIN edition e USING (edition_id) WHERE c.copy_code IN ({q})", copy_codes).fetchall() \
+        if copy_codes else []
+    with conn:
+        manual_id = None
+        for copy_id, edition_id, work_id in rows:
+            for name in ("location", "status", "acquired_from"):
+                value = getattr(change, name)
+                if value:
+                    conn.execute(f"UPDATE copy SET {name} = ?, updated_at = datetime('now') WHERE copy_id = ?",
+                                 (value, copy_id))
+            if change.publisher:
+                if manual_id is None:
+                    manual_id = conn.execute(
+                        "INSERT INTO source_record (source, found) VALUES ('manual', 1)").lastrowid
+                conn.execute("UPDATE edition SET publisher = ?, updated_at = datetime('now') WHERE edition_id = ?",
+                             (change.publisher, edition_id))
+                conn.execute("INSERT OR REPLACE INTO field_provenance (entity, entity_id, field, record_id, rule) "
+                             "VALUES ('edition', ?, 'publisher', ?, 'manual')", (edition_id, manual_id))
+            if change.remove_from_series or change.series_name:
+                old = conn.execute("SELECT position_label FROM series_entry WHERE work_id = ? OR edition_id = ?",
+                                   (work_id, edition_id)).fetchone()
+                _set_series(conn, work_id, edition_id, BookInput(
+                    title="", series_name=None if change.remove_from_series else change.series_name,
+                    series_kind=change.series_kind, series_position=old[0] if old else None))
+        prune_orphans(conn)
+    return len(rows)
