@@ -1,8 +1,22 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Library <span class="muted">({{ books|length }})</span></h1>
-{% if not books %}
+<form class="search" method="get" action="{{ url_for('library') }}">
+  <input type="search" name="q" value="{{ filters.q or '' }}" placeholder="Search title, author, series, ISBN…" autocomplete="off">
+  {% for key in ["author", "series", "location"] if filters[key] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endfor %}
+  <select name="sort" onchange="this.form.submit()" aria-label="Sort">
+    {% for s in sorts %}<option value="{{ s }}" {% if s == sort %}selected{% endif %}>{{ {"recent": "Newest", "title": "Title", "author": "Author"}[s] }}</option>{% endfor %}
+  </select>
+</form>
+
+{% for key, label in [("author", "Author"), ("series", "Series"), ("location", "Location"), ("q", "Search")] if filters[key] %}
+  <span class="filter">{{ label }}: {{ filters[key] }}<a href="{{ remove[key] }}" aria-label="Remove">✕</a></span>
+{% endfor %}
+
+<h1>{% if filters.values()|select|list %}{{ books|length }} of {{ total }} books{% else %}Library <span class="muted">({{ total }})</span>{% endif %}</h1>
+{% if not total %}
   <p>No books yet. <a href="{{ url_for('add') }}">Add the first one.</a></p>
+{% elif not books %}
+  <p>Nothing matches. <a href="{{ url_for('library') }}">Show all books.</a></p>
 {% endif %}
 <div class="grid">
   {% for b in books %}
@@ -11,6 +25,7 @@
     {% else %}<div class="noimg"></div>{% endif %}
     <div class="t">{{ b.title }}</div>
     <div class="a">{{ b.authors or "" }}</div>
+    {% if b.series_name %}<div class="a">{{ b.series_name }}{% if b.series_position %} #{{ b.series_position }}{% endif %}</div>{% endif %}
     <div class="a">{{ b.copy_code }}{% if b.location %} · {{ b.location }}{% endif %}</div>
   </a>
   {% endfor %}

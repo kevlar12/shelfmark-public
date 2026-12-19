@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Series · shelfmark{% endblock %}
+{% block content %}
+<h1>Series <span class="muted">({{ series|length }})</span></h1>
+{% if not series %}<p class="muted">No series yet. Add one in a book's form.</p>{% endif %}
+<ul class="index">
+  {% for s in series %}
+  <li><a href="{{ url_for('library', series=s.name) }}">{{ s.name }}</a>
+      <span class="muted">{{ "publisher series" if s.kind == "publisher" else "story series" }} · {{ s.copies }}</span></li>
+  {% endfor %}
+</ul>
+{% endblock %}

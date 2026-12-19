@@ -87,6 +87,13 @@ There is no login. It listens on all addresses by default; setting `SHELFMARK_BI
 Tailscale address limits it to Tailscale.
 *Why:* a personal tool on a home network and a private tailnet. A login can be added later if that changes.
 
+### D17 – Tidy up leftovers automatically (2026-12-19)
+After every save, edit and delete (and when the app starts), rows that nothing uses are removed:
+editions with no copies, works with no editions, series with no books, and people with no books.
+Lookup responses (`source_record`) are kept, as they work as a cache.
+*Why:* a corrected typo, or a deleted book, should not live on in suggestions and lists.
+The catalogue describes the copies I own; an edition without a copy is just a leftover.
+
 ## Open questions
 
 ### Q3 – Labels
