@@ -49,6 +49,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
     pending_root.mkdir(exist_ok=True)
     with db.connect(paths.db) as conn:
         db.migrate(conn)
+        with conn:
+            catalogue.prune_orphans(conn)     # clear leftovers from older versions
 
     # ------------------------------------------------------------ template filters
 
@@ -162,7 +164,23 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None) -> Flask:
 
     @app.get("/")
     def library():
-        return render_template("library.html", books=catalogue.list_books(conn()))
+        filters = {k: request.args.get(k, "").strip() or None for k in ("q", "author", "series", "location")}
+        sort = request.args.get("sort", "recent")
+        books = catalogue.list_books(conn(), sort=sort, **filters)
+        total = conn().execute("SELECT count(*) FROM copy").fetchone()[0]
+        # For each active filter, the address of this page without it (the ✕ on its label).
+        remove = {key: url_for("library", sort=sort, **{k: v for k, v in filters.items() if v and k != key})
+                  for key, value in filters.items() if value}
+        return render_template("library.html", books=books, total=total, filters=filters,
+                               remove=remove, sort=sort, sorts=list(catalogue.SORTS))
+
+    @app.get("/series")
+    def series_index():
+        return render_template("series.html", series=catalogue.list_series(conn()))
+
+    @app.get("/authors")
+    def authors_index():
+        return render_template("authors.html", authors=catalogue.list_authors(conn()))
 
     @app.get("/images/<path:name>")
     def image(name):

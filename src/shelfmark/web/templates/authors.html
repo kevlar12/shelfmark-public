@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Authors · shelfmark{% endblock %}
+{% block content %}
+<h1>Authors <span class="muted">({{ authors|length }})</span></h1>
+<ul class="index">
+  {% for a in authors %}
+  <li><a href="{{ url_for('library', author=a.name) }}">{{ a.name }}</a><span class="muted">{{ a.copies }}</span></li>
+  {% endfor %}
+</ul>
+{% endblock %}

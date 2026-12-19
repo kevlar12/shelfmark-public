@@ -9,16 +9,26 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import unicodedata
 from importlib import resources
 from pathlib import Path
 
 _MIGRATION_NAME = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 
 
+def fold(text) -> str:
+    """Text for searching: lower case, without accents ('Zafón' -> 'zafon')."""
+    if text is None:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", str(text))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold()
+
+
 def connect(db_path: Path) -> sqlite3.Connection:
     """Open the database with the settings shelfmark relies on."""
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
+    conn.create_function("fold", 1, fold, deterministic=True)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     return conn

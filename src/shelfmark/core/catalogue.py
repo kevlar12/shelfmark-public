@@ -158,6 +158,29 @@ def _values(book: BookInput, names: tuple[str, ...]) -> list:
     return out
 
 
+def prune_orphans(conn: sqlite3.Connection) -> None:
+    """Remove rows nothing uses any more, so suggestions and lists stay clean.
+
+    Order matters: editions without copies, then works without editions,
+    then series without entries, then people without books.
+    Lookup responses (source_record) are kept: they act as a cache.
+    """
+    orphan_editions = "SELECT edition_id FROM edition WHERE edition_id NOT IN (SELECT edition_id FROM copy)"
+    conn.execute(f"DELETE FROM series_entry WHERE edition_id IN ({orphan_editions})")
+    conn.execute(f"DELETE FROM field_provenance WHERE entity = 'edition' AND entity_id IN ({orphan_editions})")
+    conn.execute(f"DELETE FROM edition WHERE edition_id IN ({orphan_editions})")
+
+    orphan_works = "SELECT work_id FROM work WHERE work_id NOT IN (SELECT work_id FROM edition)"
+    conn.execute(f"DELETE FROM series_entry WHERE work_id IN ({orphan_works})")
+    conn.execute(f"DELETE FROM field_provenance WHERE entity = 'work' AND entity_id IN ({orphan_works})")
+    conn.execute(f"DELETE FROM work WHERE work_id IN ({orphan_works})")
+
+    conn.execute("DELETE FROM series WHERE series_id NOT IN (SELECT series_id FROM series_entry) "
+                 "AND series_id NOT IN (SELECT parent_id FROM series WHERE parent_id IS NOT NULL)")
+    conn.execute("DELETE FROM contributor WHERE contributor_id NOT IN (SELECT contributor_id FROM work_contributor) "
+                 "AND contributor_id NOT IN (SELECT contributor_id FROM edition_contributor)")
+
+
 # ---------------------------------------------------------------- public API
 
 def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
@@ -216,6 +239,7 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
             _record_provenance(conn, "work", work_id, book, WORK_FIELDS, sources, manual_id)
 
             written = _save_photos(conn, paths, copy_id, copy_code, uploads)
+            prune_orphans(conn)
         return copy_code
     except Exception:
         for f in written:          # the database rolled back; remove the files too
@@ -253,12 +277,14 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
         _record_provenance(conn, "edition", edition_id, book, EDITION_FIELDS, {}, manual_id)
         _record_provenance(conn, "work", work_id, book, WORK_FIELDS, {}, manual_id)
         _save_photos(conn, paths, copy_id, copy_code, uploads or {})
+        prune_orphans(conn)
 
 
 def delete_book(conn: sqlite3.Connection, paths: Paths, copy_code: str) -> None:
-    """Remove a copy and its photos. The edition and work stay, as other copies may use them."""
+    """Remove a copy and its photos. Its edition and work go too, unless other copies use them."""
     with conn:
         conn.execute("DELETE FROM copy WHERE copy_code = ?", (copy_code,))
+        prune_orphans(conn)
     shutil.rmtree(paths.images / copy_code, ignore_errors=True)
 
 
@@ -294,13 +320,89 @@ def book_input_from(data: dict) -> BookInput:
     return BookInput(**{k: v for k, v in data.items() if k in names})
 
 
-def list_books(conn: sqlite3.Connection) -> list[dict]:
-    """One row per copy, newest first, for the library page."""
+_AUTHORS = ("(SELECT group_concat(p.name, ', ') FROM work_contributor wc "
+            "JOIN contributor p USING (contributor_id) "
+            "WHERE wc.work_id = e.work_id AND wc.role = 'author' ORDER BY wc.position)")
+_SERIES = ("SELECT {col} FROM series_entry se JOIN series s USING (series_id) "
+           "WHERE se.work_id = e.work_id OR se.edition_id = e.edition_id LIMIT 1")
+SORTS = {
+    "recent": "c.copy_id DESC",
+    "title": "fold(e.title), c.copy_id",
+    "author": f"fold({_AUTHORS}), fold(e.title)",
+}
+
+
+def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | None = None,
+               series: str | None = None, location: str | None = None,
+               sort: str = "recent") -> list[dict]:
+    """Copies for the library page, optionally searched and filtered.
+
+    q        – words to find in title, subtitle, author, series, publisher or ISBN
+               (case and accents ignored; every word must match somewhere)
+    author, series, location – exact names, from the links on book pages
+    sort     – 'recent', 'title' or 'author'; a series filter sorts by series number
+    """
+    where, params = [], []
+    for word in (q or "").split():
+        like = f"%{word}%"
+        where.append(
+            "(fold(e.title || ' ' || coalesce(e.subtitle, '') || ' ' || coalesce(e.publisher, '')) LIKE fold(?) "
+            "OR coalesce(e.isbn13, '') LIKE ? "
+            "OR EXISTS (SELECT 1 FROM work_contributor wc JOIN contributor p USING (contributor_id) "
+            "           WHERE wc.work_id = e.work_id AND fold(p.name) LIKE fold(?)) "
+            "OR EXISTS (SELECT 1 FROM series_entry se JOIN series s USING (series_id) "
+            "           WHERE (se.work_id = e.work_id OR se.edition_id = e.edition_id) AND fold(s.name) LIKE fold(?)))")
+        params += [like, like, like, like]
+    if author:
+        where.append("EXISTS (SELECT 1 FROM work_contributor wc JOIN contributor p USING (contributor_id) "
+                     "WHERE wc.work_id = e.work_id AND wc.role = 'author' AND p.name = ?)")
+        params.append(author)
+    if series:
+        where.append("EXISTS (SELECT 1 FROM series_entry se JOIN series s USING (series_id) "
+                     "WHERE (se.work_id = e.work_id OR se.edition_id = e.edition_id) AND s.name = ?)")
+        params.append(series)
+    if location:
+        where.append("c.location = ?")
+        params.append(location)
+
+    order = SORTS.get(sort, SORTS["recent"])
+    if series:
+        order = ("(SELECT se.sort_key FROM series_entry se JOIN series s USING (series_id) "
+                 "WHERE (se.work_id = e.work_id OR se.edition_id = e.edition_id) AND s.name = ?) IS NULL, "
+                 "(SELECT se.sort_key FROM series_entry se JOIN series s USING (series_id) "
+                 "WHERE (se.work_id = e.work_id OR se.edition_id = e.edition_id) AND s.name = ?), " + order)
+        params += [series, series]
+
     rows = conn.execute(
         "SELECT c.copy_code, e.title, e.publisher, e.publication_year, e.isbn13, c.location, "
-        "(SELECT group_concat(p.name, ', ') FROM work_contributor wc "
-        "   JOIN contributor p USING (contributor_id) "
-        "  WHERE wc.work_id = e.work_id AND wc.role = 'author') AS authors, "
+        f"{_AUTHORS} AS authors, "
+        f"({_SERIES.format(col='s.name')}) AS series_name, "
+        f"({_SERIES.format(col='se.position_label')}) AS series_position, "
         "(SELECT path FROM image i WHERE i.copy_id = c.copy_id AND i.view = 'front') AS front "
-        "FROM copy c JOIN edition e USING (edition_id) ORDER BY c.copy_id DESC").fetchall()
+        "FROM copy c JOIN edition e USING (edition_id) "
+        + (f"WHERE {' AND '.join(where)} " if where else "")
+        + f"ORDER BY {order}", params).fetchall()
     return [dict(r) for r in rows]
+
+
+def list_series(conn: sqlite3.Connection) -> list[dict]:
+    """Every series, with how many of my copies belong to it."""
+    rows = conn.execute(
+        "SELECT s.name, s.kind, count(DISTINCT c.copy_id) AS copies FROM series s "
+        "JOIN series_entry se USING (series_id) "
+        "JOIN edition e ON e.edition_id = se.edition_id OR e.work_id = se.work_id "
+        "JOIN copy c ON c.edition_id = e.edition_id "
+        "GROUP BY s.series_id ORDER BY fold(s.name)").fetchall()
+    return [dict(r) for r in rows]
+
+
+def list_authors(conn: sqlite3.Connection) -> list[dict]:
+    """Every author, with how many copies, sorted by surname (the last word of the name)."""
+    rows = conn.execute(
+        "SELECT p.name, count(DISTINCT c.copy_id) AS copies FROM contributor p "
+        "JOIN work_contributor wc USING (contributor_id) "
+        "JOIN edition e ON e.work_id = wc.work_id "
+        "JOIN copy c ON c.edition_id = e.edition_id "
+        "WHERE wc.role = 'author' GROUP BY p.contributor_id").fetchall()
+    from shelfmark.core.db import fold
+    return sorted((dict(r) for r in rows), key=lambda r: (fold(r["name"].split()[-1]), fold(r["name"])))

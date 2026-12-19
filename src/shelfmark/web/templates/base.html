@@ -41,6 +41,17 @@
     .pick label { margin: 0; flex: 1; text-align: center; padding: .55rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); cursor: pointer; }
     .pick label.chosen { border-color: var(--accent); background: #eef4fa; }
     .pick input { display: none; }
+    header nav { display: flex; gap: .9rem; }
+    header nav a { font-weight: 400; color: var(--muted); }
+    .search { display: flex; gap: .5rem; margin-bottom: .6rem; }
+    .search input { flex: 1; }
+    .search select { width: auto; }
+    .filter { display: inline-block; background: #eef4fa; border-radius: 999px; padding: .2rem .7rem; margin: 0 .3rem .6rem 0; font-size: .9rem; }
+    .filter a { text-decoration: none; margin-left: .3rem; color: var(--muted); }
+    .index { list-style: none; padding: 0; margin: 0; }
+    .index li { display: flex; justify-content: space-between; padding: .55rem 0; border-bottom: 1px solid var(--line); }
+    .index a { color: var(--ink); text-decoration: none; }
+    a.plain { color: inherit; }
     .suggest-wrap { position: relative; }
     .suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 10; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.12); max-height: 15rem; overflow-y: auto; }
     .suggest div { padding: .55rem .6rem; cursor: pointer; border-bottom: 1px solid #f0f0ec; }
@@ -52,6 +63,7 @@
 <body>
   <header>
     <a href="{{ url_for('library') }}">shelfmark</a>
+    <nav><a href="{{ url_for('series_index') }}">Series</a> <a href="{{ url_for('authors_index') }}">Authors</a></nav>
     <a class="add" href="{{ url_for('add') }}">+ Add book</a>
   </header>
   <main>
