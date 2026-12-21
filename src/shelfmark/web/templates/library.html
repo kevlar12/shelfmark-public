@@ -35,6 +35,7 @@
     <button type="submit" id="select-edit" disabled>Edit selected</button>
     <button type="submit" class="secondary" id="select-lookup" formaction="{{ url_for('lookup_again') }}" disabled>Look up again</button>
     <button type="submit" class="secondary" id="select-export" formaction="{{ url_for('export_page') }}" disabled>Export</button>
+    <button type="submit" class="secondary" id="select-wiki" formaction="{{ url_for('wikipedia_batch') }}" disabled>Find on Wikipedia</button>
   </span>
 </div>
 {% endif %}
@@ -68,6 +69,7 @@
       edit.disabled = n === 0;
       document.getElementById('select-lookup').disabled = n === 0;
       document.getElementById('select-export').disabled = n === 0;
+      document.getElementById('select-wiki').disabled = n === 0;
       boxes.forEach(function (b) { b.closest('.cardwrap').classList.toggle('ticked', b.checked); });
     }
     document.getElementById('select-toggle').addEventListener('click', function () {

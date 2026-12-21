@@ -263,3 +263,15 @@ shows it in its own section, "From Wikipedia · may contain spoilers", closed un
 below the edition text, with the article in the edition's language first. Still to come:
 merging works that link to the same entry (Odisseia and The Odyssey), and offering
 Wikidata's facts (first published, original title) where they disagree, as in D28's notes.
+
+## D32 Edition and work links; batch linking; synopsis from the book page
+
+Wikidata separates works (the Odyssey, Q35160) from editions and translations (Lourenço's
+Odisseia, Q140761857, "edition or translation of" Q35160). ShelfMark follows it: an
+edition item is linked to the edition, anything else to the work, and linking an edition
+item also links its work if the work has none. Both links are kept, even an entry with no
+Wikipedia article yet: it records what the book is, and may be filled one day.
+Several entries can be ticked at once, on a book's page or for selected books ("Find on
+Wikipedia", like Look up again, 25 at a time). Nothing is ticked by default.
+Text of one's own goes in the synopsis, never in the Wikipedia section, which only ever
+holds Wikipedia's words. The synopsis can be written from the book page, without the edit form.

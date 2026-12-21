@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Find on Wikipedia · ShelfMark{% endblock %}
+{% block content %}
+<h1>Find on Wikipedia <span class="muted">({{ entries|length }})</span></h1>
+<p class="muted">Nothing is ticked: tick the entries that are this book's work, or this edition, or none.
+You can also type IDs. {% if more %}Only the first {{ entries|length }} are shown; {{ more }} more can be done next time.{% endif %}</p>
+<form method="post">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% for e in entries %}
+  <section class="wiki-batch">
+    <input type="hidden" name="code" value="{{ e.copy_code }}">
+    <h2><a href="{{ url_for('book_page', code=e.copy_code) }}">{{ e.title }}</a> <span class="muted">{{ e.copy_code }}</span></h2>
+    {% if e.edition_qid or e.work_qid %}<p class="muted small">Already linked:
+      {% if e.edition_qid %}edition {{ e.edition_qid }}{% endif %}{% if e.edition_qid and e.work_qid %}, {% endif %}{% if e.work_qid %}work {{ e.work_qid }}{% endif %}</p>{% endif %}
+    {% if e.error %}<p class="note">Could not search: {{ e.error }}.</p>{% endif %}
+    {% if not e.found and not e.error %}<p class="muted small">Nothing found.</p>{% endif %}
+    {% with found=e.found, name="pick:" ~ e.copy_code, typed="typed:" ~ e.copy_code %}{% include "_wiki_pick.html" %}{% endwith %}
+  </section>
+  {% endfor %}
+  <div class="actions"><button type="submit">Link ticked</button>
+    <a class="button secondary" href="{{ back }}">Cancel</a></div>
+</form>
+{% endblock %}

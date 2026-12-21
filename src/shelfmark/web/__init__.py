@@ -12,6 +12,7 @@ Routes stay thin: the work is done in shelfmark.core.
 from __future__ import annotations
 
 import json
+import re
 import os
 import secrets
 import shutil
@@ -744,71 +745,116 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         if book is None:
             abort(404)
         return render_template("book.html", book=book, views=VIEWS, nav=book_neighbours(code),
-                               wiki_text=works.wikipedia(conn(), book["work_id"], book["language"]),
+                               wiki_text=works.wikipedia(conn(), code),
+                               synopsis_language=catalogue.language_name(book["language"]),
                                wiki_on=app.config["WIKI_CLIENT"] is not None)
 
-    def work_or_404(work_id: int) -> dict:
-        row = conn().execute("SELECT w.work_id, w.title, w.wikidata_id, "
-                             "(SELECT min(c.copy_code) FROM edition e JOIN copy c USING (edition_id) "
-                             " WHERE e.work_id = w.work_id) AS copy_code FROM work w WHERE w.work_id = ?",
-                             (work_id,)).fetchone()
-        if row is None:
-            abort(404)
-        return dict(row)
-
-    def back_to_book(work: dict):
+    def back_to_book(code: str):
         back = request.values.get("back", "")
-        return redirect(back if back.startswith("/book/") else url_for("book_page", code=work["copy_code"]))
+        return redirect(back if back.startswith(f"/book/{code}") else url_for("book_page", code=code))
 
-    @app.route("/work/<int:work_id>/link", methods=["GET", "POST"])
-    def work_link(work_id):
-        """Find the work on Wikidata and link it, for its Wikipedia summaries."""
-        work = work_or_404(work_id)
+    def typed_ids(text: str) -> tuple[list[str], list[str]]:
+        """IDs typed or pasted (several may be separated by spaces or commas), and what wasn't an ID."""
+        ids, bad = [], []
+        for part in re.split(r"[\s,;]+", text.strip()):
+            if part:
+                qid = wikidata.parse_id(part)
+                (ids if qid else bad).append(qid or part)
+        return ids, bad
+
+    def link_all(http, code: str, qids: list[str]) -> list[str]:
+        """Link each entry to the book; flash problems. Returns what was linked, e.g. ['work']."""
+        done = []
+        for qid in dict.fromkeys(qids):
+            try:
+                done.append(works.link(conn(), http, code, qid))
+            except wikidata.WikiError as exc:
+                flash(f"Could not link {qid}: {exc}.")
+        return done
+
+    @app.route("/book/<code>/wikipedia", methods=["GET", "POST"])
+    def book_wikipedia(code):
+        """Find the book on Wikidata (edition or work) and link it, for its Wikipedia summaries."""
+        book = works._book(conn(), code)
+        if book is None:
+            abort(404)
         http = wiki()
         if http is None:
             flash(app.config.get("WIKI_PROBLEM") or "Wikidata is not available here.")
-            return back_to_book(work)
+            return back_to_book(code)
         if request.method == "POST":
-            typed = request.form.get("typed_id", "").strip()
-            qid = wikidata.parse_id(typed) if typed else request.form.get("qid", "").strip()
-            if typed and not qid:
-                flash(f"“{typed}” has no Wikidata ID in it (it looks like Q35160).")
-            elif not qid:
-                flash("Pick an entry, or enter its Wikidata ID.")
-            else:
-                try:
-                    works.link(conn(), http, work_id, qid)
-                except wikidata.WikiError as exc:
-                    flash(f"Could not link: {exc}.")
-                else:
-                    flash("Linked to Wikidata.")
-                    return back_to_book(work)
-        query = request.args.get("q", "").strip() or works.search_text(conn(), work_id)
+            ids, bad = typed_ids(request.form.get("typed_id", ""))
+            for b in bad:
+                flash(f"“{b}” has no Wikidata ID in it (it looks like Q35160).")
+            picked = request.form.getlist("qid") + ids
+            if not picked and not bad:
+                flash("Tick an entry, or enter its Wikidata ID.")
+            elif picked:
+                done = link_all(http, code, picked)
+                if done:
+                    flash("Linked: " + ", ".join(done) + ".")
+                    return back_to_book(code)
+        query = request.args.get("q", "").strip()
         try:
-            found, error = works.candidates(http, query), None
+            found = works.candidates(http, book) if not query else wikidata.search(http, query)
+            error = None
         except wikidata.WikiError as exc:
             found, error = [], str(exc)
-        return render_template("work_link.html", work=work, query=query, found=found, error=error,
-                               back=request.values.get("back", ""))
+        return render_template("work_link.html", book=book, query=query or book["title"], found=found,
+                               error=error, back=request.values.get("back", ""))
 
-    @app.post("/work/<int:work_id>/refresh")
-    def work_refresh(work_id):
-        work = work_or_404(work_id)
+    @app.post("/book/<code>/wikipedia/refresh")
+    def book_wikipedia_refresh(code):
         http = wiki()
         try:
             if http is not None:
-                works.refresh(conn(), http, work_id)
+                works.refresh(conn(), http, code)
                 flash("Updated from Wikidata and Wikipedia.")
         except wikidata.WikiError as exc:
             flash(f"Could not update: {exc}.")
-        return back_to_book(work)
+        return back_to_book(code)
 
-    @app.post("/work/<int:work_id>/unlink")
-    def work_unlink(work_id):
-        work = work_or_404(work_id)
-        works.unlink(conn(), work_id)
-        flash("Link to Wikidata removed.")
-        return back_to_book(work)
+    @app.post("/book/<code>/wikipedia/unlink")
+    def book_wikipedia_unlink(code):
+        level = request.form.get("level", "")
+        works.unlink(conn(), code, level)
+        flash(f"The {level}'s link to Wikidata was removed." if level in ("edition", "work") else "Nothing changed.")
+        return back_to_book(code)
+
+    @app.route("/wikipedia", methods=["GET", "POST"])
+    def wikipedia_batch():
+        """Find several selected books on Wikidata at once, like Look up again."""
+        http = wiki()
+        if http is None:
+            flash(app.config.get("WIKI_PROBLEM") or "Wikidata is not available here.")
+            return redirect(request.values.get("back") or url_for("library"))
+        if request.method == "POST":
+            linked = 0
+            for code in request.form.getlist("code"):
+                ids, bad = typed_ids(request.form.get(f"typed:{code}", ""))
+                for b in bad:
+                    flash(f"{code}: “{b}” has no Wikidata ID in it.")
+                linked += bool(link_all(http, code, request.form.getlist(f"pick:{code}") + ids))
+            flash(f"Linked {linked} book{'s' if linked != 1 else ''}." if linked else "Nothing linked.")
+            return redirect(request.form.get("back") or url_for("library"))
+        codes = request.args.getlist("code")
+        if not codes:
+            flash("No books selected.")
+            return redirect(url_for("library"))
+        return render_template("wikipedia_batch.html", entries=works.review(conn(), http, codes),
+                               more=max(0, len(codes) - works.MAX_BOOKS),
+                               back=request.args.get("back") or url_for("library"))
+
+    @app.post("/book/<code>/synopsis")
+    def book_synopsis(code):
+        """Write or change the synopsis in the edition's language, from the book page."""
+        book = catalogue.load_book(conn(), code)
+        if book is None:
+            abort(404)
+        with conn():
+            catalogue.set_synopsis(conn(), book["work_id"], book["language"], request.form.get("synopsis"))
+        flash("Synopsis saved.")
+        return back_to_book(code)
 
     # Book pages remember the list they were opened from (as query parameters), so the
     # arrows move through that same list: the library with its sort and filters, a box set

@@ -1,0 +1,12 @@
+{# Candidate Wikidata entries as tick boxes (several may be ticked), and an ID box.
+   Needs: found, name (form field for the ticks), typed (form field for the IDs). #}
+<ul class="members">
+  {% for f in found %}
+  <li><label class="check grow"><input type="checkbox" name="{{ name }}" value="{{ f.id }}">
+    <span><strong>{{ f.label }}</strong> <span class="muted">{{ f.id }}</span><br>
+    <span class="muted">{{ f.description or "(no description)" }}</span></span></label>
+    <a class="plain small" href="https://www.wikidata.org/wiki/{{ f.id }}" rel="noopener" target="_blank">view</a></li>
+  {% endfor %}
+</ul>
+<input name="{{ typed }}" aria-label="Wikidata IDs" autocomplete="off"
+       placeholder="{{ 'Or enter' if found else 'Enter' }} Wikidata IDs (Q35160), or paste addresses">
