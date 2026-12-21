@@ -1,20 +1,37 @@
-# shelfmark
+# ShelfMark
 
 A personal catalogue of the physical books I own.
 
-I add books one at a time in a small web page, from my phone or desktop.
-Each book gets photos (front, back, and optionally spine, imprint page and a barcode close-up).
-If there is an ISBN, the details are looked up in open sources and pre-filled.
-I check the form, fill in the rest, and save.
+I add books from my phone or desktop, in a small web page served from a home server.
+Each book gets photos: front, back, and optionally spine, imprint page and a barcode close-up.
+If there is an ISBN, the details are looked up in open sources and filled in for me.
+I check the form, add what is missing, and save.
 Everything goes into one SQLite file, with the photos next to it.
 
-> **Status:** in use. See the roadmap in `docs/concept.md` for what comes next.
+> **Status:** in daily use for a collection of a few hundred books, in English and Portuguese.
+
+## What it does
+
+- **Cataloguing.** Scan a barcode from a photo, look the ISBN up, check and save. Works on a phone.
+- **A proper data model.** A *work* (the Odyssey) has *editions* (Lourenço's translation, Pope's),
+  and I own *copies* of them. Authors, translators and illustrators are people, not text.
+- **Several sources, in a sensible order.** PORBASE (Portugal's national catalogue) first for
+  Portuguese ISBNs, then Open Library, Google Books and the National Library of Scotland.
+  Each source only fills fields that are still empty.
+- **Provenance.** Every lookup answer is stored as received, and every field remembers where
+  its value came from: a source, or typed by hand.
+- **People and works linked to Wikidata.** Short bios, other names (Homer = Homero),
+  and a closed "From Wikipedia · may contain spoilers" section on book pages.
+- **Synopsis and edition notes kept apart.** One synopsis per work and language;
+  "About this edition" for what makes an edition distinct.
+- **Series, box sets, places and shelves, loans, a read flag.**
+- **Batch tools.** Edit many books at once, look them up again, find them on Wikipedia, export to CSV or JSON.
 
 ## Core ideas
 
 - **Manual first.** Automation only where it is cheap and reliable.
 - **The copy is the record.** An ISBN names an edition, not my book.
-- **Keep the evidence.** Lookup responses are stored raw, and each field remembers its source.
+- **Keep the evidence.** Raw answers are kept, and nothing overwrites what I typed.
 - **Plain files.** SQLite and JPEG, easy to back up and read without the app.
 
 ## Documents
@@ -23,46 +40,84 @@ Everything goes into one SQLite file, with the photos next to it.
 |---|---|
 | [docs/concept.md](docs/concept.md) | Goal, workflow, architecture, roadmap |
 | [docs/data-model.md](docs/data-model.md) | Entities, relationships, provenance |
-| [docs/decisions.md](docs/decisions.md) | Decisions made so far, and open questions |
+| [docs/decisions.md](docs/decisions.md) | Every design decision, and why |
 | [src/shelfmark/migrations/](src/shelfmark/migrations/) | Database schema, as numbered migrations |
 | [compose.yaml](compose.yaml), [Dockerfile](Dockerfile) | Container setup |
 | [scripts/backup-usb.sh](scripts/backup-usb.sh) | On-demand backup to a USB drive |
 
-## Running
+## Running it
 
-On the home server, in Docker:
+It runs in Docker on a home server. I reach it over Tailscale; it has no logins,
+so it should only be reachable from your own devices.
 
 ```sh
-cp .env.example .env              # set DATA_DIR, UID, GID (and optionally a Google Books key)
+cp .env.example .env              # then edit it: see the settings below
 docker compose build
-docker compose up -d web          # the web page, on port 8095, restarts with the server
+docker compose up -d web          # the web page, on port 8095 by default
 ```
 
-Then open `http://<server>:8095` on the phone or desktop, over Tailscale.
+Then open `http://<server>:8095`.
 
-One-off commands:
+Settings in `.env`:
 
-```sh
-docker compose run --rm shelfmark info
-docker compose run --rm shelfmark lookup 9780356521633
-```
+| Setting | What it is for |
+|---|---|
+| `DATA_DIR`, `UID`, `GID` | Where the catalogue and photos live, and who owns the files |
+| `SHELFMARK_PORT`, `SHELFMARK_BIND` | Port and address to listen on |
+| `SHELFMARK_CONTACT` | **Your** email address. Wikimedia (Wikidata, Wikipedia) refuses apps that give no contact details |
+| `GOOGLE_BOOKS_API_KEY` | Optional. **Your own** key; without one, Google sometimes refuses with "too many requests" |
+| `SHELFMARK_NLS`, `SHELFMARK_PORBASE` | Switch the library catalogues on or off |
+| `SHELFMARK_BIO_LANGUAGES` | Languages for bios and Wikipedia text, e.g. `en,pt` |
+| `BACKUP_USB_UUID` | The USB drive used by the backup script |
 
-After `git pull`: `docker compose build && docker compose up -d web`.
+Never commit `.env`: it holds your key and your email. It is in `.gitignore`.
 
-During development, directly on the host (stop the container first, or use another port):
+After pulling changes: `docker compose build && docker compose up -d web`.
+
+During development, directly on the host:
 
 ```sh
 uv run pytest
 uv run shelfmark serve --host 0.0.0.0
 ```
 
-Backup, after a cataloguing session:
+Backup, after a cataloguing session: `scripts/backup-usb.sh /media/<user>/<DRIVE>`.
 
-```sh
-scripts/backup-usb.sh /media/<user>/<DRIVE>
-```
+## Outside services
+
+ShelfMark asks these services for data. Their terms apply to whoever runs it:
+use your own key and contact details, and keep requests to personal use.
+
+- [Open Library](https://openlibrary.org/developers/api) (Internet Archive)
+- [Google Books API](https://developers.google.com/books)
+- [PORBASE](https://porbase.bnportugal.gov.pt), Biblioteca Nacional de Portugal, over Z39.50
+- [National Library of Scotland](https://www.nls.uk), over Z39.50
+- [Wikidata](https://www.wikidata.org) (CC0) and [Wikipedia](https://www.wikipedia.org) (CC BY-SA;
+  text is shown with a link to its article, and never copied into the catalogue)
+
+No catalogue data, photos or keys are in this repository.
+
+## How this was built
+
+I built ShelfMark with Claude, Anthropic's AI assistant, over many working sessions.
+I want to be clear about who did what.
+
+**My part.** The idea and what it should do. The cataloguing rules and the data model
+decisions: work, edition and copy; provenance; keeping my own text apart from Wikipedia's;
+how Portuguese records should be handled. Testing everything against my own collection,
+and finding the edge cases that shaped it: box sets, translations, a 1937 facsimile with a
+different text, records in old library character sets. Reviewing every change, and applying
+and committing it myself.
+
+**Claude's part.** Writing the code and the tests. Proposing designs and alternatives,
+which I chose between. Diagnosing bugs from my logs and screenshots. Checking each change
+against the full test suite before handing it to me.
+
+**How we worked.** Claude never had access to this repository. Each change came to me as a
+patch file, tested beforehand on a copy of my code. I read it, applied it, ran the tests
+and committed it. So every commit here was made by me, and I know what is in each one.
+[docs/decisions.md](docs/decisions.md) records each decision and its reasons, as it happened.
 
 ## Licence
 
-Private repository. All rights reserved for now.
-A licence will be chosen if the project goes public.
+Released under the [MIT Licence](LICENSE). Copyright © 2026 Kevlar12.
