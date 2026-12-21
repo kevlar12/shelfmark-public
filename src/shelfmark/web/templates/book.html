@@ -7,6 +7,16 @@
   {% if nav.next %}<a class="button secondary small" id="next" href="{{ nav.next }}" rel="next" aria-label="Next book">›</a>{% else %}<span class="button secondary small off">›</span>{% endif %}
 </nav>
 <h1>{{ book.title }}{% if book.subtitle %}<br><span class="muted">{{ book.subtitle }}</span>{% endif %}</h1>
+{% macro wiki_tools() %}
+<div class="wiki-tools small muted">
+  {% for l in wiki_text.links %}
+    {{ "Edition" if l.level == "edition" else "Work" }}: <a class="plain" href="https://www.wikidata.org/wiki/{{ l.id }}" rel="noopener" target="_blank">{{ l.id }}</a>
+    {%- if not l.articles %} (no Wikipedia article in English or Portuguese yet){% endif %}
+    · <form method="post" action="{{ url_for('book_wikipedia_unlink', code=book.copy_code) }}" class="inline"><input type="hidden" name="back" value="{{ request.full_path }}"><input type="hidden" name="level" value="{{ l.level }}"><button class="linklike" type="submit">unlink</button></form><br>
+  {% endfor %}
+  {% if wiki_on %}<form method="post" action="{{ url_for('book_wikipedia_refresh', code=book.copy_code) }}" class="inline"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="linklike" type="submit">update from Wikipedia</button></form>{% endif %}
+</div>
+{% endmacro %}
 {% macro people_links(names) %}{% for n in names %}<a class="plain" href="{{ url_for('person_find', name=n) }}">{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
 <p>{{ people_links(book.authors) }}{% if book.translators %} <span class="muted">· translated by {{ people_links(book.translators) }}</span>{% endif %}{% if book.illustrators %} <span class="muted">· illustrated by {{ people_links(book.illustrators) }}</span>{% endif %}</p>
 {% if book.set_code %}<p class="note">Part of the box set <a href="{{ url_for('set_page', code=book.set_code) }}">{{ book.set_title }}</a>{% if book.set_position %} ({{ book.set_position }} of {{ book.set_size }}){% endif %}</p>{% endif %}
@@ -25,6 +35,15 @@
   {% else %}<details><summary class="muted">In {{ s.name }}</summary><p class="prose">{{ s.text }}</p></details>{% endif %}
 {% endfor %}
 {% endif %}
+<details class="write-synopsis">
+  <summary class="muted small">{{ ("Edit the " if book.synopsis else "Write a ") ~ synopsis_language ~ " synopsis" if book.language else ("Edit the synopsis" if book.synopsis else "Write a synopsis") }}</summary>
+  <form method="post" action="{{ url_for('book_synopsis', code=book.copy_code) }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+    <textarea name="synopsis" rows="5" aria-label="Synopsis">{{ book.synopsis or '' }}</textarea>
+    <p class="muted small">Shared by every edition of this book{% if book.language %} in {{ synopsis_language }}{% endif %}. Empty it to remove.</p>
+    <button type="submit" class="small">Save synopsis</button>
+  </form>
+</details>
 
 <h2>Edition</h2>
 {% if book.about %}<p class="prose">{{ book.about }}</p>{% endif %}
@@ -32,20 +51,13 @@
 <details class="wiki">
   <summary><strong>From Wikipedia</strong> <span class="muted">· may contain spoilers</span></summary>
   {% for a in wiki_text.articles %}
-    {% if wiki_text.articles|length > 1 %}<p class="muted small">{{ a.name }}</p>{% endif %}
+    {% if wiki_text.articles|length > 1 %}<p class="muted small">{{ a.name }}{% if wiki_text.links|length > 1 %} · about the {{ a.level }}{% endif %}</p>{% endif %}
     <p class="prose">{{ a.extract }}</p>
     <p class="small"><a class="plain" href="{{ a.url }}" rel="noopener" target="_blank">Read “{{ a.title }}” on Wikipedia</a></p>
   {% endfor %}
-  <div class="wiki-tools small muted">
-    Wikidata <a class="plain" href="https://www.wikidata.org/wiki/{{ wiki_text.wikidata_id }}" rel="noopener" target="_blank">{{ wiki_text.wikidata_id }}</a>
-    {% if wiki_on %}· <form method="post" action="{{ url_for('work_refresh', work_id=book.work_id) }}" class="inline"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="linklike" type="submit">update</button></form>{% endif %}
-    · <form method="post" action="{{ url_for('work_unlink', work_id=book.work_id) }}" class="inline"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="linklike" type="submit">unlink</button></form>
-  </div>
+  {{ wiki_tools() }}
 </details>
-{% elif wiki_text.wikidata_id %}
-<p class="muted small">Linked to Wikidata {{ wiki_text.wikidata_id }}, which has no Wikipedia article in English or Portuguese.
-  <form method="post" action="{{ url_for('work_unlink', work_id=book.work_id) }}" class="inline"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="linklike" type="submit">Unlink</button></form></p>
-{% endif %}
+{% elif wiki_text.links %}{{ wiki_tools() }}{% endif %}
 <dl>
   {% for name in ["isbn13", "publisher", "imprint", "publication_year", "language", "format", "pages", "edition_statement", "printing", "original_title", "original_language", "first_published_year"] %}
     {% if book[name] %}<dt>{{ name|label }}</dt><dd>{{ book[name]|label if name == "format" else book[name] }}</dd>{% endif %}
@@ -78,7 +90,7 @@
 <div class="actions">
   <a class="button" href="{{ url_for('edit', code=book.copy_code) }}">Edit</a>
   {% if book.isbn13 %}<a class="button secondary" href="{{ url_for('lookup_again', code=book.copy_code, back=url_for('book_page', code=book.copy_code)) }}">Look up again</a>{% endif %}
-  {% if wiki_on and not wiki_text.wikidata_id %}<a class="button secondary" href="{{ url_for('work_link', work_id=book.work_id, back=request.full_path) }}">Find on Wikipedia</a>{% endif %}
+  {% if wiki_on and not wiki_text.work_linked %}<a class="button secondary" href="{{ url_for('book_wikipedia', code=book.copy_code, back=request.full_path) }}">Find on Wikipedia</a>{% endif %}
   <form method="post" action="{{ url_for('delete', code=book.copy_code) }}"
         onsubmit="return confirm('Delete {{ book.copy_code }} and its photos?');">
     <button class="danger" type="submit">Delete</button>

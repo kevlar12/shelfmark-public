@@ -69,9 +69,10 @@ def _get(http: httpx.Client, url: str, params: dict | None = None) -> dict:
         raise WikiError(f"{httpx.URL(url).host} sent something unreadable") from exc
 
 
-def search(http: httpx.Client, name: str, limit: int = 7) -> list[dict]:
-    """Entries whose name matches: [{'id': 'Q6691', 'label': 'Homer', 'description': 'ancient Greek poet'}]."""
-    data = _get(http, API, {"action": "wbsearchentities", "search": name, "language": LANGUAGES[0],
+def search(http: httpx.Client, name: str, limit: int = 7, language: str | None = None) -> list[dict]:
+    """Entries whose name matches: [{'id': 'Q6691', 'label': 'Homer', 'description': 'ancient Greek poet'}].
+    `language` is the language of the name (default: the first bio language)."""
+    data = _get(http, API, {"action": "wbsearchentities", "search": name, "language": language or LANGUAGES[0],
                             "uselang": LANGUAGES[0], "type": "item", "limit": limit, "format": "json"})
     return [{"id": r["id"], "label": r.get("label") or r.get("match", {}).get("text") or r["id"],
              "description": r.get("description", "")} for r in data.get("search", []) if r.get("id")]
@@ -84,6 +85,16 @@ def _time(claims: dict, prop: str) -> dict | None:
         if isinstance(value, dict) and value.get("time"):
             return {"time": value["time"], "precision": value.get("precision", 11)}
     return None
+
+
+def _ids(claims: dict, prop: str) -> list[str]:
+    """The item IDs a property points to, e.g. P629 (edition or translation of) -> ['Q35160']."""
+    out = []
+    for claim in claims.get(prop, []):
+        value = claim.get("mainsnak", {}).get("datavalue", {}).get("value")
+        if isinstance(value, dict) and value.get("id"):
+            out.append(value["id"])
+    return out
 
 
 def year_label(date: dict | None) -> str | None:
@@ -121,6 +132,8 @@ def entity(http: httpx.Client, qid: str) -> dict:
         "died": _time(claims, "P570"),
         "human": any(c.get("mainsnak", {}).get("datavalue", {}).get("value", {}).get("id") == HUMAN
                      for c in claims.get("P31", [])),
+        "kinds": _ids(claims, "P31"),                    # instance of
+        "edition_of": (_ids(claims, "P629") or [None])[0],   # for an edition: its work
         "articles": {lang: raw["sitelinks"][f"{lang}wiki"]["title"]
                      for lang in LANGUAGES if f"{lang}wiki" in raw.get("sitelinks", {})},
     }
