@@ -183,6 +183,10 @@ def match_existing(conn: sqlite3.Connection, values: dict) -> dict:
     def known(sql):
         return {_key(r[0]): r[0] for r in conn.execute(sql) if r[0]}
     people = known("SELECT name FROM contributor")
+    # Other names (from Wikidata or merges) map to the person's own name: Homero -> Homer.
+    for other, own in conn.execute("SELECT n.name, p.name FROM contributor_name n "
+                                   "JOIN contributor p USING (contributor_id)"):
+        people.setdefault(_key(other), own)
     series = known("SELECT name FROM series")
     publishers = known("SELECT DISTINCT publisher FROM edition")
     out = dict(values)

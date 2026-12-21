@@ -182,6 +182,21 @@ Portuguese libraries), is open over Z39.50 (server list at zzz.porbase.org; data
 - SHELFMARK_NLS=off / SHELFMARK_PORBASE=off in .env switch a catalogue off (compose.yaml now
   passes these into the container; before, SHELFMARK_NLS never reached it).
 
+### D26 – People pages, Wikidata links and other names
+Any person (author, translator, illustrator) has a page: years, a short bio and the books
+by role. A person can be linked to Wikidata (picked from a search, or confirmed in a
+"suggest" run for many people at once). Linking fetches, once, and caches:
+- all the names Wikidata knows for them, in every language, kept as their other names:
+  a book, lookup or search using 'Homero' or 'Homère' then means the Homer already here;
+- the opening paragraph of their Wikipedia article in English and Portuguese
+  (SHELFMARK_BIO_LANGUAGES), shown as EN | PT tabs with a link to the article. Text only:
+  no pictures, whose licences vary.
+Merging two people keeps the old name as another name too, so a typo or a variant from a
+lookup does not create the duplicate again. Nothing in the code lists names: the matching
+comes from Wikidata and from my own merges. If another person here has one of a linked
+person's names, their page offers a merge rather than merging silently.
+Works (the Odyssey = Odisseia) could be linked the same way later.
+
 ## Open questions
 
 ### Q3 – Labels

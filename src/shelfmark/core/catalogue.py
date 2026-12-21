@@ -83,7 +83,10 @@ def _next_copy_code(conn: sqlite3.Connection) -> str:
 
 
 def _contributor_id(conn: sqlite3.Connection, name: str) -> int:
-    row = conn.execute("SELECT contributor_id FROM contributor WHERE name = ?", (name,)).fetchone()
+    """The person with this name, or one of their other names (Homero -> Homer); else a new person."""
+    row = conn.execute("SELECT contributor_id FROM contributor WHERE name = ?", (name,)).fetchone() \
+        or conn.execute("SELECT contributor_id FROM contributor_name WHERE name = ? "
+                        "ORDER BY source = 'wikidata'", (name,)).fetchone()
     if row:
         return row[0]
     return conn.execute("INSERT INTO contributor (name) VALUES (?)", (name,)).lastrowid
@@ -436,11 +439,13 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
             "(fold(e.title || ' ' || coalesce(e.subtitle, '') || ' ' || coalesce(e.publisher, '')) LIKE fold(?) "
             "OR coalesce(e.isbn13, '') LIKE ? "
             "OR EXISTS (SELECT 1 FROM work_contributor wc JOIN contributor p USING (contributor_id) "
-            "           WHERE wc.work_id = e.work_id AND fold(p.name) LIKE fold(?)) "
+            "           WHERE wc.work_id = e.work_id AND (fold(p.name) LIKE fold(?) OR EXISTS ("
+            "             SELECT 1 FROM contributor_name n WHERE n.contributor_id = p.contributor_id "
+            "             AND fold(n.name) LIKE fold(?)))) "
             "OR EXISTS (SELECT 1 FROM series_entry se JOIN series s USING (series_id) "
             "           WHERE (se.work_id = e.work_id OR se.edition_id = e.edition_id) AND fold(s.name) LIKE fold(?)) "
             "OR EXISTS (SELECT 1 FROM box_set b WHERE b.set_id = c.set_id AND fold(b.title) LIKE fold(?)))")
-        params += [like, like, like, like, like]
+        params += [like, like, like, like, like, like]
     if author:
         where.append("EXISTS (SELECT 1 FROM work_contributor wc JOIN contributor p USING (contributor_id) "
                      "WHERE wc.work_id = e.work_id AND wc.role = 'author' AND p.name = ?)")
@@ -487,7 +492,7 @@ def list_series(conn: sqlite3.Connection) -> list[dict]:
 def list_authors(conn: sqlite3.Connection) -> list[dict]:
     """Every author, with how many copies, sorted by surname or by their 'sort as' value."""
     rows = conn.execute(
-        "SELECT p.contributor_id, p.name, p.sort_name, count(DISTINCT c.copy_id) AS copies "
+        "SELECT p.contributor_id, p.name, p.sort_name, p.wikidata_id, count(DISTINCT c.copy_id) AS copies "
         "FROM contributor p "
         "JOIN work_contributor wc USING (contributor_id) "
         "JOIN edition e ON e.work_id = wc.work_id "
@@ -522,6 +527,13 @@ def rename_contributor(conn: sqlite3.Connection, contributor_id: int, name: str,
                          (name, sort_name, contributor_id))
             return contributor_id
         target = other[0]
+        old_name = conn.execute("SELECT name FROM contributor WHERE contributor_id = ?", (contributor_id,)).fetchone()[0]
+        # The old name stays as one of the person's other names, so a later lookup
+        # that says it finds this person instead of making the duplicate again.
+        conn.execute("INSERT OR IGNORE INTO contributor_name (contributor_id, name, source) VALUES (?, ?, 'merge')",
+                     (target, old_name))
+        conn.execute("UPDATE OR IGNORE contributor_name SET contributor_id = ? WHERE contributor_id = ?",
+                     (target, contributor_id))
         for table in ("work_contributor", "edition_contributor"):
             # OR IGNORE: if both people were on the same book, keep one link, then drop the rest.
             conn.execute(f"UPDATE OR IGNORE {table} SET contributor_id = ? WHERE contributor_id = ?",

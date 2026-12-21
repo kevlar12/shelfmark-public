@@ -2,7 +2,8 @@
 {% block title %}{{ book.title }} · shelfmark{% endblock %}
 {% block content %}
 <h1>{{ book.title }}{% if book.subtitle %}<br><span class="muted">{{ book.subtitle }}</span>{% endif %}</h1>
-<p>{% for a in book.authors %}<a class="plain" href="{{ url_for('library', author=a) }}">{{ a }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if book.translators %} <span class="muted">· translated by {{ book.translators|join(", ") }}</span>{% endif %}{% if book.illustrators %} <span class="muted">· illustrated by {{ book.illustrators|join(", ") }}</span>{% endif %}</p>
+{% macro people_links(names) %}{% for n in names %}<a class="plain" href="{{ url_for('person_find', name=n) }}">{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
+<p>{{ people_links(book.authors) }}{% if book.translators %} <span class="muted">· translated by {{ people_links(book.translators) }}</span>{% endif %}{% if book.illustrators %} <span class="muted">· illustrated by {{ people_links(book.illustrators) }}</span>{% endif %}</p>
 {% if book.set_code %}<p class="note">Part of the box set <a href="{{ url_for('set_page', code=book.set_code) }}">{{ book.set_title }}</a>{% if book.set_position %} ({{ book.set_position }} of {{ book.set_size }}){% endif %}</p>{% endif %}
 
 <div class="photos">

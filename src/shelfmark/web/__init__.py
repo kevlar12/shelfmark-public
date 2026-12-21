@@ -22,7 +22,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
                    send_from_directory, url_for)
 
 from shelfmark.config import get_paths
-from shelfmark.core import catalogue, db, export, isbn as isbn_tools, refill
+from shelfmark.core import catalogue, db, export, isbn as isbn_tools, people, refill, wikidata
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core import porbase as porbase_module
@@ -56,7 +56,8 @@ class NoCatalogue:
 NoNls = NoCatalogue      # the old name
 
 
-def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None, porbase=None) -> Flask:
+def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None, porbase=None,
+               wiki_client=None) -> Flask:
     """nls, porbase: the library catalogues (shelfmark.core.nls / .porbase, or fakes in tests).
 
     Both are used by default, unless SHELFMARK_NLS=off or SHELFMARK_PORBASE=off, or a test
@@ -76,6 +77,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         LOOKUP_CLIENT=lookup_client,             # tests pass a fake one
         NLS=pick_catalogue(nls, nls_module, "SHELFMARK_NLS"),
         PORBASE=pick_catalogue(porbase, porbase_module, "SHELFMARK_PORBASE"),
+        # Wikidata/Wikipedia for person pages: off in tests unless a fake client is given.
+        WIKI_CLIENT=wiki_client if wiki_client is not None else (None if lookup_client is not None else "real"),
     )
     paths = get_paths(data_dir)
     paths.ensure_folders()
@@ -282,6 +285,113 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
                                back=request.values.get("back") or url_for("library"),
                                statuses=STATUSES, conditions=CONDITIONS, formats=FORMATS,
                                roles=list(catalogue.PEOPLE_ROLES))
+
+    # ------------------------------------------------------------ people pages
+
+    def wiki():
+        """The Wikidata/Wikipedia client, or None when switched off or not set up (the reason is flashed)."""
+        given = app.config["WIKI_CLIENT"]
+        if given == "real":
+            try:
+                app.config["WIKI_CLIENT"] = given = wikidata.client()
+            except wikidata.WikiError as exc:
+                flash(f"{exc}.")
+                return None
+        return given
+
+    @app.get("/people/<int:contributor_id>")
+    def person_page(contributor_id):
+        person = people.page(conn(), contributor_id)
+        if person is None:
+            abort(404)
+        return render_template("person.html", person=person, languages=wikidata.LANGUAGES,
+                               wiki_on=wiki() is not None)
+
+    @app.get("/people/find")
+    def person_find():
+        """From a name on a book page to that person's page."""
+        name = request.args.get("name", "")
+        row = conn().execute("SELECT contributor_id FROM contributor WHERE name = ?", (name,)).fetchone()
+        if row is None:
+            abort(404)
+        return redirect(url_for("person_page", contributor_id=row[0]))
+
+    @app.route("/people/<int:contributor_id>/link", methods=["GET", "POST"])
+    def person_link(contributor_id):
+        person = people.page(conn(), contributor_id)
+        if person is None:
+            abort(404)
+        http = wiki()
+        if http is None:
+            flash("Wikidata is not available here.")
+            return redirect(url_for("person_page", contributor_id=contributor_id))
+        if request.method == "POST":
+            qid = request.form.get("qid", "").strip()
+            if not qid:
+                flash("Pick an entry first.")
+            else:
+                try:
+                    kept = people.link(conn(), http, contributor_id, qid)
+                except wikidata.WikiError as exc:
+                    flash(f"Could not link: {exc}.")
+                else:
+                    flash("Linked to Wikidata." if kept == contributor_id
+                          else "Linked. Another person here had the same Wikidata entry, so the two were merged.")
+                    return redirect(url_for("person_page", contributor_id=kept))
+        query = request.args.get("q", "").strip() or person["name"]
+        try:
+            found, error = people.candidates(http, query), None
+        except wikidata.WikiError as exc:
+            found, error = [], str(exc)
+        return render_template("person_link.html", person=person, query=query, found=found, error=error)
+
+    @app.post("/people/<int:contributor_id>/refresh")
+    def person_refresh(contributor_id):
+        http = wiki()
+        try:
+            if http is not None:
+                people.refresh(conn(), http, contributor_id)
+                flash("Updated from Wikidata and Wikipedia.")
+        except wikidata.WikiError as exc:
+            flash(f"Could not update: {exc}.")
+        return redirect(url_for("person_page", contributor_id=contributor_id))
+
+    @app.post("/people/<int:contributor_id>/unlink")
+    def person_unlink(contributor_id):
+        people.unlink(conn(), contributor_id)
+        flash("Link to Wikidata removed.")
+        return redirect(url_for("person_page", contributor_id=contributor_id))
+
+    @app.post("/people/<int:contributor_id>/merge/<int:other_id>")
+    def person_merge(contributor_id, other_id):
+        """Merge another person (e.g. 'Homero') into this one ('Homer')."""
+        person = catalogue.get_contributor(conn(), contributor_id)
+        if person is None or catalogue.get_contributor(conn(), other_id) is None:
+            abort(404)
+        catalogue.rename_contributor(conn(), other_id, person["name"], None)
+        flash("Merged.")
+        return redirect(url_for("person_page", contributor_id=contributor_id))
+
+    @app.route("/people/suggest", methods=["GET", "POST"])
+    def people_suggest():
+        """Likely Wikidata entries for people not yet linked, to confirm in one go."""
+        http = wiki()
+        if http is None:
+            flash("Wikidata is not available here.")
+            return redirect(url_for("authors_index"))
+        if request.method == "POST":
+            linked = 0
+            for key, qid in request.form.items():
+                if key.startswith("qid_") and qid and qid != "skip":
+                    try:
+                        people.link(conn(), http, int(key[4:]), qid)
+                        linked += 1
+                    except (wikidata.WikiError, ValueError) as exc:
+                        flash(f"Could not link one person: {exc}.")
+            flash(f"Linked {linked} {'person' if linked == 1 else 'people'}.")
+            return redirect(url_for("people_suggest") if people.unlinked_count(conn()) else url_for("authors_index"))
+        return render_template("people_suggest.html", rows=people.suggest(conn(), http),
+                               left=people.unlinked_count(conn()))
 
     @app.get("/authors")
     def authors_index():

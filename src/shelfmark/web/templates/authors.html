@@ -2,10 +2,11 @@
 {% block title %}Authors · shelfmark{% endblock %}
 {% block content %}
 <h1>Authors <span class="muted">({{ authors|length }})</span></h1>
+<p class="muted"><a href="{{ url_for('people_suggest') }}">Link people to Wikidata</a> for bios and their names in other languages.</p>
 <ul class="index">
   {% for a in authors %}
-  <li><a href="{{ url_for('library', author=a.name) }}">{{ a.name }}</a>
-      <span class="muted">{{ a.copies }} · <a class="plain" href="{{ url_for('author_edit', contributor_id=a.contributor_id) }}">edit</a></span></li>
+  <li><a href="{{ url_for('person_page', contributor_id=a.contributor_id) }}">{{ a.name }}</a>{% if a.wikidata_id %} <span class="muted" title="Linked to Wikidata">·</span>{% endif %}
+      <span class="muted">{{ a.copies }} · <a class="plain" href="{{ url_for('library', author=a.name) }}">books</a> · <a class="plain" href="{{ url_for('author_edit', contributor_id=a.contributor_id) }}">edit</a></span></li>
   {% endfor %}
 </ul>
 {% endblock %}
