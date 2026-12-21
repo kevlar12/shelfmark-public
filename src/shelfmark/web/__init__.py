@@ -226,7 +226,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         remove = {key: url_for("library", sort=sort, **{k: v for k, v in filters.items() if v and k != key})
                   for key, value in filters.items() if value}
         export_url = url_for("export_page", sort=sort, **{k: v for k, v in filters.items() if v})
-        return render_template("library.html", books=books, total=total, filters=filters,
+        context = {"sort": sort, **{k: v for k, v in filters.items() if v}}
+        return render_template("library.html", books=books, total=total, filters=filters, context=context,
                                remove=remove, sort=sort, sorts=list(catalogue.SORTS), export_url=export_url,
                                blurbs_waiting=blurbs.maybe_count(conn()))
 
@@ -739,7 +740,44 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         book = catalogue.load_book(conn(), code)
         if book is None:
             abort(404)
-        return render_template("book.html", book=book, views=VIEWS)
+        return render_template("book.html", book=book, views=VIEWS, nav=book_neighbours(code))
+
+    # Book pages remember the list they were opened from (as query parameters), so the
+    # arrows move through that same list: the library with its sort and filters, a box set
+    # in set order, or one of a person's lists (books, translated, illustrated).
+    LIST_KEYS = ("sort", "q", "author", "series", "location")
+
+    def book_list() -> tuple[list[str], dict, str, str]:
+        """(copy codes in order, the context to keep in links, where 'back' goes, its name)."""
+        args = request.args
+        if args.get("set"):
+            box = catalogue.load_set(conn(), args["set"])
+            if box:
+                return ([b["copy_code"] for b in box["books"]], {"set": box["set_code"]},
+                        url_for("set_page", code=box["set_code"]), box["title"])
+        if args.get("person", "").isdigit():
+            person = people.page(conn(), int(args["person"]))
+            role = args.get("role", "author")
+            if person:
+                return ([b["copy_code"] for b in person["books"].get(role, [])],
+                        {"person": person["contributor_id"], "role": role},
+                        url_for("person_page", contributor_id=person["contributor_id"]), person["name"])
+        context = {k: args[k] for k in LIST_KEYS if args.get(k)}
+        filters = {k: v for k, v in context.items() if k != "sort"}
+        books = catalogue.list_books(conn(), sort=context.get("sort", "recent"), **filters)
+        name = filters.get("series") or filters.get("author") or filters.get("location") or \
+            (f"“{filters['q']}”" if filters.get("q") else "Library")
+        return [b["copy_code"] for b in books], context, url_for("library", **context), name
+
+    def book_neighbours(code: str) -> dict:
+        codes, context, back, name = book_list()
+        if code not in codes:             # opened from elsewhere, or no longer in that list
+            return {"context": {}, "back": url_for("library"), "name": "Library"}
+        i = codes.index(code)
+        link = lambda c: url_for("book_page", code=c, **context) if c else None
+        return {"prev": link(codes[i - 1] if i > 0 else None),
+                "next": link(codes[i + 1] if i + 1 < len(codes) else None),
+                "position": i + 1, "total": len(codes), "context": context, "back": back, "name": name}
 
     @app.route("/book/<code>/edit", methods=["GET", "POST"])
     def edit(code):

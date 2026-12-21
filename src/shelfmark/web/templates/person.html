@@ -55,7 +55,7 @@
   <ul class="members">
     {% for b in person.books[role] %}
     <li>{% if b.front %}<img src="{{ url_for('image', name=b.front|thumb) }}" alt="">{% else %}<span class="noimg"></span>{% endif %}
-      <span class="grow"><a href="{{ url_for('book_page', code=b.copy_code) }}">{{ b.title }}</a>
+      <span class="grow"><a href="{{ url_for('book_page', code=b.copy_code, person=person.contributor_id, role=role) }}">{{ b.title }}</a>
         <span class="muted">{{ b.publication_year or "" }} · {{ b.copy_code }}</span></span></li>
     {% endfor %}
   </ul>

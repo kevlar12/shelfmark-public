@@ -27,7 +27,7 @@
   <li>
     <input class="pos" form="order" name="pos_{{ b.copy_code }}" value="{{ b.set_position or '' }}" inputmode="numeric" aria-label="Position">
     {% if b.front %}<img src="{{ url_for('image', name=b.front|thumb) }}" alt="">{% else %}<span class="noimg"></span>{% endif %}
-    <span class="grow"><a href="{{ url_for('book_page', code=b.copy_code) }}">{{ b.title }}</a>
+    <span class="grow"><a href="{{ url_for('book_page', code=b.copy_code, set=box.set_code) }}">{{ b.title }}</a>
       <span class="muted">{{ b.authors or "" }} · {{ b.copy_code }}</span></span>
     <form method="post" action="{{ url_for('set_detach', code=box.set_code, book=b.copy_code) }}">
       <button class="secondary small" type="submit" aria-label="Take out of the set" title="Take out of the set">✕</button>
@@ -62,4 +62,5 @@
 </div>
 <script id="hints" type="application/json">{{ hints|tojson }}</script>
 {% include "_suggest.js.html" %}
+{% include "_viewer.html" %}
 {% endblock %}

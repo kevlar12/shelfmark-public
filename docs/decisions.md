@@ -232,3 +232,13 @@ fills About this edition. Using it as the synopsis is a choice: on the blurbs pa
 "Copy to synopsis" in the form. The blurbs page reads only stored lookup answers and never
 overwrites text that is already there. Open Library and Wikipedia descriptions may fill
 synopses later (the source column allows them).
+
+## D29 Browsing between books, and a photo viewer
+
+A book page knows which list it was opened from: the links carry it as query parameters
+(the library's sort and filters, `set=S0001`, or `person=<id>&role=author`). The page
+rebuilds that list to find the previous and next books, so the arrows follow the order
+you were looking at, and "back" returns to that list. Opened from anywhere else, the
+book browses the whole library, newest first. Arrow keys and sideways swipes work too.
+Photos open in a viewer on the page (book and box set pages), one at a time, with
+arrows, keys and swipes, rather than as bare image files.
