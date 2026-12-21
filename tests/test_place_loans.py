@@ -97,3 +97,18 @@ def test_pages(env):
     c.post(f"/book/{code}/edit", data={"title": "Dune", "place": "Glasgow", "location": "Study", "status": "owned"})
     book = load_book(conn, code)
     assert (book["status"], book["lent_to"], book["read"]) == ("owned", None, False)
+
+
+def test_read_toggle_on_the_book_page_changes_only_that(env):
+    conn, paths, data = env
+    code = save_book(conn, paths, BookInput(title="Cenas de uma infância", place="Glasgow", location="Living Room"))
+    c = create_app(data).test_client()
+    page = c.get(f"/book/{code}?sort=title").get_data(as_text=True)
+    assert f'action="/book/{code}/read"' in page and 'name="read" value="1"' in page
+    r = c.post(f"/book/{code}/read", data={"read": "1", "back": f"/book/{code}?sort=title"})
+    assert r.headers["Location"].endswith(f"/book/{code}?sort=title")        # same list, same place
+    book = load_book(conn, code)
+    assert book["read"] is True and (book["place"], book["location"]) == ("Glasgow", "Living Room")
+    c.post(f"/book/{code}/read", data={"read": "0", "back": "https://example.com/"})
+    assert load_book(conn, code)["read"] is False
+    assert c.post("/book/B999999/read", data={"read": "1"}).status_code == 404

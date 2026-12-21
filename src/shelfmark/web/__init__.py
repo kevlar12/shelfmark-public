@@ -783,6 +783,14 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
                 "next": link(codes[i + 1] if i + 1 < len(codes) else None),
                 "position": i + 1, "total": len(codes), "context": context, "back": back, "name": name}
 
+    @app.post("/book/<code>/read")
+    def book_read(code):
+        """The Read toggle on a book page: changes only that flag, then back to the same page."""
+        if not catalogue.set_read(conn(), code, request.form.get("read") == "1"):
+            abort(404)
+        back = request.form.get("back", "")
+        return redirect(back if back.startswith(f"/book/{code}") else url_for("book_page", code=code))
+
     @app.route("/book/<code>/edit", methods=["GET", "POST"])
     def edit(code):
         book = catalogue.load_book(conn(), code)
