@@ -46,19 +46,63 @@ def _quote(text: str) -> str:
     return '"' + re.sub(r'["\\{}]', " ", text).strip() + '"'
 
 
-def search(pqf: str, limit: int = MAX_RECORDS) -> list[pymarc.Record]:
+def read_records(data: bytes) -> list[pymarc.Record]:
+    """MARC records from ISO 2709 bytes (MARC 21 or UNIMARC).
+
+    Each record is read as UTF-8 if it is valid UTF-8, otherwise as Latin-1:
+    Portuguese catalogues send Latin-1 even when the record says otherwise.
+    """
+    records = []
+    for chunk in data.split(b"\x1d"):
+        chunk = chunk.strip(b"\r\n")
+        if len(chunk) < 24:
+            continue
+        chunk += b"\x1d"
+        try:
+            chunk.decode("utf-8")
+            record = pymarc.Record(data=chunk, to_unicode=True, force_utf8=True)
+        except UnicodeDecodeError:
+            try:
+                record = _latin1_record(chunk)
+            except Exception:
+                continue
+        except Exception:
+            continue
+        records.append(record)
+    return records
+
+
+def _latin1_record(chunk: bytes) -> pymarc.Record:
+    """Read a record whose text is Latin-1: parse it as raw bytes, then decode each value."""
+    raw = pymarc.Record(data=chunk, to_unicode=False)
+    text = lambda v: v.decode("iso8859-1") if isinstance(v, bytes) else v
+    record = pymarc.Record(force_utf8=True)
+    record.leader = pymarc.Leader(text(str(raw.leader)))
+    for f in raw.fields:
+        if f.is_control_field():
+            record.add_field(pymarc.Field(tag=f.tag, data=text(f.data)))
+        else:
+            record.add_field(pymarc.Field(
+                tag=f.tag, indicators=pymarc.Indicators(*(text(i) for i in f.indicators)),
+                subfields=[pymarc.Subfield(text(sf.code), text(sf.value)) for sf in f.subfields]))
+    return record
+
+
+def search(pqf: str, limit: int = MAX_RECORDS, server: str | None = None,
+           syntax: str = "usmarc") -> list[pymarc.Record]:
     """Run one search (in PQF, yaz's query language) and return up to `limit` MARC records.
 
     Records are asked for one at a time, so a search with fewer hits than `limit`
-    simply returns what there is.
+    simply returns what there is. `server` defaults to NLS; PORBASE passes its own,
+    with syntax 'unimarc'.
     """
     if not shutil.which("yaz-client"):
         raise NlsError("yaz-client is not installed")
-    commands = ["format usmarc", f"find {pqf}"] + [f"show {n}" for n in range(1, limit + 1)] + ["quit"]
+    commands = [f"format {syntax}", f"find {pqf}"] + [f"show {n}" for n in range(1, limit + 1)] + ["quit"]
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "records.mrc"
         try:
-            run = subprocess.run(["yaz-client", "-m", str(out), SERVER], input="\n".join(commands) + "\n",
+            run = subprocess.run(["yaz-client", "-m", str(out), server or SERVER], input="\n".join(commands) + "\n",
                                  capture_output=True, text=True, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             raise NlsError("timed out") from None
@@ -66,8 +110,7 @@ def search(pqf: str, limit: int = MAX_RECORDS) -> list[pymarc.Record]:
             raise NlsError("could not connect")
         if not out.exists():
             return []
-        reader = pymarc.MARCReader(io.BytesIO(out.read_bytes()), to_unicode=True, force_utf8=True)
-        return [r for r in reader if r is not None]
+        return read_records(out.read_bytes())
 
 
 def by_isbn(isbn13: str) -> list[pymarc.Record]:

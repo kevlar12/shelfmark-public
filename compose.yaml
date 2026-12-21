@@ -16,6 +16,8 @@ x-common: &common
     SHELFMARK_DATA_DIR: /data
     GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
     SHELFMARK_CONTACT: ${SHELFMARK_CONTACT:-}
+    SHELFMARK_NLS: ${SHELFMARK_NLS:-on}            # library catalogues: set to off to skip one
+    SHELFMARK_PORBASE: ${SHELFMARK_PORBASE:-on}
   volumes:
     - ${DATA_DIR:?set DATA_DIR in .env}:/data
 

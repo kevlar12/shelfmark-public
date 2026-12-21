@@ -50,7 +50,7 @@ def compare(current: dict, found: dict) -> list[dict]:
 
 
 def review(conn: sqlite3.Connection, copy_codes: list[str], client=None, nls_isbn=None,
-           refresh: bool = False) -> list[dict]:
+           refresh: bool = False, porbase_isbn=None) -> list[dict]:
     """Look each book up again. Returns one entry per book, in the order given."""
     out = []
     for code in copy_codes[:MAX_BOOKS]:
@@ -63,7 +63,8 @@ def review(conn: sqlite3.Connection, copy_codes: list[str], client=None, nls_isb
             entry["skipped"] = "No ISBN to look up. Try 'Find work by title' in its edit form."
             out.append(entry)
             continue
-        result = lookup(conn, book["isbn13"], client=client, refresh=refresh, nls_isbn=nls_isbn)
+        result = lookup(conn, book["isbn13"], client=client, refresh=refresh, nls_isbn=nls_isbn,
+                        porbase_isbn=porbase_isbn)
         names = {r[0]: r[1] for r in conn.execute(
             f"SELECT record_id, source FROM source_record WHERE record_id IN "
             f"({','.join('?' * len(result.sources))})", list(result.sources.values()))} if result.sources else {}

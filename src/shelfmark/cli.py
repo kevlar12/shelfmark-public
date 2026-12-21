@@ -74,8 +74,8 @@ def lookup_cmd(
 
     paths = get_paths(data_dir)
     with db.connect(paths.db) as conn:
-        from shelfmark.core import nls
-        result = lookup(conn, code, refresh=refresh, nls_isbn=nls.by_isbn)
+        from shelfmark.core import nls, porbase
+        result = lookup(conn, code, refresh=refresh, nls_isbn=nls.by_isbn, porbase_isbn=porbase.by_isbn)
         names = dict(conn.execute("SELECT record_id, source FROM source_record").fetchall())
     typer.echo(f"ISBN {code} — found in: {', '.join(result.found_in) or 'nowhere'}")
     for name, value in result.values.items():
