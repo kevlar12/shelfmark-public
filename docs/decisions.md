@@ -253,3 +253,13 @@ Typing a borrower marks a copy lent; changing the status from lent back to owned
 return and clears the borrower, even if the name is still in the form. The book keeps its
 place and shelf: where it comes back to. Read is a yes/no flag on the copy; Goodreads
 stays the reading log. The library's "Show" menu filters unread, read, on loan, gone or at home.
+
+## D31 Works linked to Wikidata, for a "From Wikipedia" section
+
+A work can be linked to its Wikidata entry (search by original title or title, or type the
+ID), and its Wikipedia summaries are cached like people's bios. Wikipedia often retells
+the plot, so the text is never copied into the synopsis or any other field: the book page
+shows it in its own section, "From Wikipedia · may contain spoilers", closed until opened,
+below the edition text, with the article in the edition's language first. Still to come:
+merging works that link to the same entry (Odisseia and The Odyssey), and offering
+Wikidata's facts (first published, original title) where they disagree, as in D28's notes.

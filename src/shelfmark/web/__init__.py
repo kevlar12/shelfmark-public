@@ -22,7 +22,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
                    send_from_directory, url_for)
 
 from shelfmark.config import get_paths
-from shelfmark.core import blurbs, catalogue, db, export, isbn as isbn_tools, people, refill, wikidata
+from shelfmark.core import blurbs, catalogue, db, export, isbn as isbn_tools, people, refill, wikidata, works
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core import porbase as porbase_module
@@ -743,7 +743,72 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         book = catalogue.load_book(conn(), code)
         if book is None:
             abort(404)
-        return render_template("book.html", book=book, views=VIEWS, nav=book_neighbours(code))
+        return render_template("book.html", book=book, views=VIEWS, nav=book_neighbours(code),
+                               wiki_text=works.wikipedia(conn(), book["work_id"], book["language"]),
+                               wiki_on=app.config["WIKI_CLIENT"] is not None)
+
+    def work_or_404(work_id: int) -> dict:
+        row = conn().execute("SELECT w.work_id, w.title, w.wikidata_id, "
+                             "(SELECT min(c.copy_code) FROM edition e JOIN copy c USING (edition_id) "
+                             " WHERE e.work_id = w.work_id) AS copy_code FROM work w WHERE w.work_id = ?",
+                             (work_id,)).fetchone()
+        if row is None:
+            abort(404)
+        return dict(row)
+
+    def back_to_book(work: dict):
+        back = request.values.get("back", "")
+        return redirect(back if back.startswith("/book/") else url_for("book_page", code=work["copy_code"]))
+
+    @app.route("/work/<int:work_id>/link", methods=["GET", "POST"])
+    def work_link(work_id):
+        """Find the work on Wikidata and link it, for its Wikipedia summaries."""
+        work = work_or_404(work_id)
+        http = wiki()
+        if http is None:
+            flash(app.config.get("WIKI_PROBLEM") or "Wikidata is not available here.")
+            return back_to_book(work)
+        if request.method == "POST":
+            typed = request.form.get("typed_id", "").strip()
+            qid = wikidata.parse_id(typed) if typed else request.form.get("qid", "").strip()
+            if typed and not qid:
+                flash(f"“{typed}” has no Wikidata ID in it (it looks like Q35160).")
+            elif not qid:
+                flash("Pick an entry, or enter its Wikidata ID.")
+            else:
+                try:
+                    works.link(conn(), http, work_id, qid)
+                except wikidata.WikiError as exc:
+                    flash(f"Could not link: {exc}.")
+                else:
+                    flash("Linked to Wikidata.")
+                    return back_to_book(work)
+        query = request.args.get("q", "").strip() or works.search_text(conn(), work_id)
+        try:
+            found, error = works.candidates(http, query), None
+        except wikidata.WikiError as exc:
+            found, error = [], str(exc)
+        return render_template("work_link.html", work=work, query=query, found=found, error=error,
+                               back=request.values.get("back", ""))
+
+    @app.post("/work/<int:work_id>/refresh")
+    def work_refresh(work_id):
+        work = work_or_404(work_id)
+        http = wiki()
+        try:
+            if http is not None:
+                works.refresh(conn(), http, work_id)
+                flash("Updated from Wikidata and Wikipedia.")
+        except wikidata.WikiError as exc:
+            flash(f"Could not update: {exc}.")
+        return back_to_book(work)
+
+    @app.post("/work/<int:work_id>/unlink")
+    def work_unlink(work_id):
+        work = work_or_404(work_id)
+        works.unlink(conn(), work_id)
+        flash("Link to Wikidata removed.")
+        return back_to_book(work)
 
     # Book pages remember the list they were opened from (as query parameters), so the
     # arrows move through that same list: the library with its sort and filters, a box set
