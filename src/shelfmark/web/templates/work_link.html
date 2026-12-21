@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Link {{ work.title }} · ShelfMark{% endblock %}
+{% block content %}
+<h1>Link {{ work.title }} to Wikidata</h1>
+<p class="muted">For its Wikipedia summaries. Choose the entry for the work itself (for example "epic poem
+attributed to Homer"), not a particular edition, translation or film.</p>
+<form method="get" class="search">
+  <input name="q" value="{{ query }}" aria-label="Search Wikidata">
+  <input type="hidden" name="back" value="{{ back }}">
+  <button type="submit" class="secondary">Search</button>
+</form>
+{% if error %}<p class="note">Could not search Wikidata: {{ error }}.</p>{% endif %}
+<form method="post">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% if found %}
+  <ul class="members">
+    {% for f in found %}
+    <li><label class="check grow"><input type="radio" name="qid" value="{{ f.id }}">
+      <span><strong>{{ f.label }}</strong> <span class="muted">{{ f.id }}</span><br>
+      <span class="muted">{{ f.description or "(no description)" }}</span></span></label>
+      <a class="plain small" href="https://www.wikidata.org/wiki/{{ f.id }}" rel="noopener" target="_blank">view</a></li>
+    {% endfor %}
+  </ul>
+  {% elif not error %}<p class="muted">Nothing found. Try the original title, or another spelling, above.</p>{% endif %}
+  <label for="typed_id">{{ "Or enter the Wikidata ID" if found else "Wikidata ID" }}</label>
+  <input id="typed_id" name="typed_id" placeholder="Q35160, or the page address from wikidata.org" autocomplete="off">
+  <div class="actions"><button type="submit">Link</button>
+    <a class="button secondary" href="{{ back if back.startswith('/book/') else url_for('book_page', code=work.copy_code) }}">Cancel</a></div>
+</form>
+{% endblock %}
