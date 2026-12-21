@@ -203,6 +203,14 @@ def language_name(code: str | None) -> str:
     return LANGUAGE_NAMES.get(synopsis_key(code), code or "")
 
 
+def set_read(conn: sqlite3.Connection, copy_code: str, read: bool) -> bool:
+    """Mark one copy read or not, changing nothing else. False if there is no such copy."""
+    with conn:
+        n = conn.execute("UPDATE copy SET read = ?, updated_at = datetime('now') WHERE copy_code = ?",
+                         (int(read), copy_code)).rowcount
+    return n == 1
+
+
 def tidy_loan(book: BookInput, was: str | None = None) -> BookInput:
     """A borrower means the book is lent; a book that isn't lent has no borrower or date.
 
