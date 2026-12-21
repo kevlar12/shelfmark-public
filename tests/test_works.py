@@ -56,13 +56,14 @@ def site(tmp_path):
     db.migrate(conn)
     pt = save_book(conn, paths, BookInput(title="Odisseia", authors=["Homero"], language="por",
                                           about="Tradução de Frederico Lourenço."))
+    bare = save_book(conn, paths, BookInput(title="Os transparentes", authors=["Ondjaki"], language="por"))
     en = save_book(conn, paths, BookInput(title="The Odyssey", authors=["Homer"], language="eng"))
-    yield create_app(tmp_path, wiki_client=fake_wiki()).test_client(), conn, pt, en
+    yield create_app(tmp_path, wiki_client=fake_wiki()).test_client(), conn, pt, en, bare
     conn.close()
 
 
 def test_a_work_item_goes_on_the_work(site):
-    _, conn, pt, _ = site
+    _, conn, pt, _, _ = site
     assert works.link(conn, fake_wiki(), pt, "q35160") == "work"
     text = works.wikipedia(conn, pt)
     assert [l["level"] for l in text["links"]] == ["work"] and text["work_linked"]
@@ -71,7 +72,7 @@ def test_a_work_item_goes_on_the_work(site):
 
 
 def test_an_edition_item_goes_on_the_edition_and_brings_its_work(site):
-    _, conn, pt, _ = site
+    _, conn, pt, _, _ = site
     assert works.link(conn, fake_wiki(), pt, LOURENCO) == "edition and work"
     text = works.wikipedia(conn, pt)
     assert [(l["level"], l["id"]) for l in text["links"]] == [("edition", LOURENCO), ("work", ODYSSEY)]
@@ -81,7 +82,7 @@ def test_an_edition_item_goes_on_the_edition_and_brings_its_work(site):
 
 
 def test_book_page_section_is_closed_and_warns(site):
-    c, conn, pt, _ = site
+    c, conn, pt, _, _ = site
     page = c.get(f"/book/{pt}").get_data(as_text=True)
     assert "From Wikipedia" not in page and "Find on Wikipedia" in page
     works.link(conn, fake_wiki(), pt, LOURENCO)
@@ -94,7 +95,7 @@ def test_book_page_section_is_closed_and_warns(site):
 
 
 def test_linked_but_empty_still_shows_the_link(site):
-    c, conn, pt, _ = site
+    c, conn, pt, _, _ = site
     conn.execute("UPDATE work SET original_title = NULL")
     works.link(conn, fake_wiki(), pt, LOURENCO)
     works.unlink(conn, pt, "work")
@@ -103,7 +104,7 @@ def test_linked_but_empty_still_shows_the_link(site):
 
 
 def test_link_page_takes_several_ticks_and_typed_ids(site):
-    c, conn, pt, en = site
+    c, conn, pt, en, _ = site
     page = c.get(f"/book/{pt}/wikipedia?back=/book/{pt}").get_data(as_text=True)
     assert "epic poem attributed to Homer" in page and 'type="checkbox" name="qid"' in page and "checked" not in page
     r = c.post(f"/book/{pt}/wikipedia", data={"qid": [LOURENCO, ODYSSEY], "back": f"/book/{pt}"})
@@ -116,7 +117,7 @@ def test_link_page_takes_several_ticks_and_typed_ids(site):
 
 
 def test_batch_page(site):
-    c, conn, pt, en = site
+    c, conn, pt, en, _ = site
     page = c.get(f"/wikipedia?code={pt}&code={en}&back=/").get_data(as_text=True)
     assert f'name="pick:{pt}"' in page and f'name="pick:{en}"' in page and "checked" not in page
     c.post("/wikipedia", data={"code": [pt, en], f"pick:{pt}": LOURENCO, f"typed:{en}": "Q35160", "back": "/"})
@@ -126,12 +127,17 @@ def test_batch_page(site):
 
 
 def test_synopsis_written_on_the_book_page(site):
-    c, conn, pt, _ = site
-    page = c.get(f"/book/{pt}").get_data(as_text=True)
-    assert "Write a Portuguese synopsis" in page
-    c.post(f"/book/{pt}/synopsis", data={"synopsis": "Ulisses regressa a Ítaca.", "back": f"/book/{pt}"})
-    book = load_book(conn, pt)
-    assert book["synopsis"] == "Ulisses regressa a Ítaca." and book["synopses"][0]["source"] == "manual"
-    assert "Edit the Portuguese synopsis" in c.get(f"/book/{pt}").get_data(as_text=True)
-    c.post(f"/book/{pt}/synopsis", data={"synopsis": ""})
-    assert load_book(conn, pt)["synopses"] == []
+    c, conn, _, _, bare = site
+    assert "Write a synopsis" in c.get(f"/book/{bare}").get_data(as_text=True)
+    c.post(f"/book/{bare}/synopsis", data={"synopsis": "Uma cidade e um prédio em Luanda.", "back": f"/book/{bare}"})
+    book = load_book(conn, bare)
+    assert book["synopsis"] == "Uma cidade e um prédio em Luanda." and book["synopses"][0]["source"] == "manual"
+    assert "Write a synopsis" not in c.get(f"/book/{bare}").get_data(as_text=True)   # has text now
+
+
+def test_synopsis_prompt_only_when_the_book_has_no_text_of_its_own(site):
+    c, conn, pt, en, bare = site
+    assert "Write a synopsis" not in c.get(f"/book/{pt}").get_data(as_text=True)       # has About text
+    assert "Write a synopsis" in c.get(f"/book/{en}").get_data(as_text=True)
+    works.link(conn, fake_wiki(), bare, ODYSSEY)                                         # Wikipedia is extra
+    assert "Write a synopsis" in c.get(f"/book/{bare}").get_data(as_text=True)

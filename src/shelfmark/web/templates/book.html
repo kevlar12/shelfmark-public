@@ -35,15 +35,17 @@
   {% else %}<details><summary class="muted">In {{ s.name }}</summary><p class="prose">{{ s.text }}</p></details>{% endif %}
 {% endfor %}
 {% endif %}
+{% if not book.synopsis and not book.about %}
 <details class="write-synopsis">
-  <summary class="muted small">{{ ("Edit the " if book.synopsis else "Write a ") ~ synopsis_language ~ " synopsis" if book.language else ("Edit the synopsis" if book.synopsis else "Write a synopsis") }}</summary>
+  <summary class="muted small">Write a synopsis</summary>
   <form method="post" action="{{ url_for('book_synopsis', code=book.copy_code) }}">
     <input type="hidden" name="back" value="{{ request.full_path }}">
-    <textarea name="synopsis" rows="5" aria-label="Synopsis">{{ book.synopsis or '' }}</textarea>
-    <p class="muted small">Shared by every edition of this book{% if book.language %} in {{ synopsis_language }}{% endif %}. Empty it to remove.</p>
+    <textarea name="synopsis" rows="5" aria-label="Synopsis"></textarea>
+    <p class="muted small">Shared by every edition of this book{% if book.language %} in {{ synopsis_language }}{% endif %}. Change it later in the edit form.</p>
     <button type="submit" class="small">Save synopsis</button>
   </form>
 </details>
+{% endif %}
 
 <h2>Edition</h2>
 {% if book.about %}<p class="prose">{{ book.about }}</p>{% endif %}
