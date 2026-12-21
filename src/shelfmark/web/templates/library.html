@@ -38,7 +38,7 @@
   {% for b in books %}
   <div class="cardwrap">
   <label class="tick"><input type="checkbox" name="code" value="{{ b.copy_code }}" aria-label="Select {{ b.title }}"></label>
-  <a class="card" href="{{ url_for('book_page', code=b.copy_code) }}">
+  <a class="card" href="{{ url_for('book_page', code=b.copy_code, **context) }}">
     {% if b.front %}<img src="{{ url_for('image', name=b.front|thumb) }}" alt="" loading="lazy">
     {% else %}<div class="noimg"></div>{% endif %}
     <div class="t">{{ b.title }}</div>

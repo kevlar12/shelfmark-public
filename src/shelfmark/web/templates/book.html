@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{{ book.title }} · ShelfMark{% endblock %}
 {% block content %}
+<nav class="pager" aria-label="Browse books">
+  {% if nav.prev %}<a class="button secondary small" id="prev" href="{{ nav.prev }}" rel="prev" aria-label="Previous book">‹</a>{% else %}<span class="button secondary small off">‹</span>{% endif %}
+  <span class="muted small"><a class="plain" href="{{ nav.back }}">{{ nav.name }}</a>{% if nav.total %} · {{ nav.position }} of {{ nav.total }}{% endif %}</span>
+  {% if nav.next %}<a class="button secondary small" id="next" href="{{ nav.next }}" rel="next" aria-label="Next book">›</a>{% else %}<span class="button secondary small off">›</span>{% endif %}
+</nav>
 <h1>{{ book.title }}{% if book.subtitle %}<br><span class="muted">{{ book.subtitle }}</span>{% endif %}</h1>
 {% macro people_links(names) %}{% for n in names %}<a class="plain" href="{{ url_for('person_find', name=n) }}">{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
 <p>{{ people_links(book.authors) }}{% if book.translators %} <span class="muted">· translated by {{ people_links(book.translators) }}</span>{% endif %}{% if book.illustrators %} <span class="muted">· illustrated by {{ people_links(book.illustrators) }}</span>{% endif %}</p>
@@ -48,4 +53,24 @@
     <button class="danger" type="submit">Delete</button>
   </form>
 </div>
+<script>
+  // Arrow keys and sideways swipes move through the list (not while typing or viewing a photo).
+  (function () {
+    function go(id) { var a = document.getElementById(id); if (a) location.href = a.href; }
+    document.addEventListener('keydown', function (e) {
+      if (window.viewerOpen || e.altKey || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (e.key === 'ArrowLeft') go('prev');
+      if (e.key === 'ArrowRight') go('next');
+    });
+    var x0 = null, y0 = null;
+    document.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive: true});
+    document.addEventListener('touchend', function (e) {
+      if (x0 === null || window.viewerOpen) return;
+      var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) > 70 && Math.abs(dy) < 50) go(dx > 0 ? 'prev' : 'next');
+    }, {passive: true});
+  })();
+</script>
+{% include "_viewer.html" %}
 {% endblock %}
