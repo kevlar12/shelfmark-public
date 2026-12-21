@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Publisher blurbs · ShelfMark{% endblock %}
+{% block content %}
+<h1>Publisher blurbs <span class="muted">({{ found|length }})</span></h1>
+<p class="muted">Descriptions already found by earlier lookups, for editions with no "About this edition" yet.
+A blurb belongs to one edition, so that is ticked. Tick "synopsis" too when it describes the story rather than
+the edition; it is then shared by every edition of the book in that language.</p>
+{% if not found %}<p>Nothing waiting.</p>{% else %}
+<form method="post">
+  <div class="actions" style="margin-top:0">
+    <button type="submit">Save ticked</button>
+    <button type="button" class="secondary" onclick="document.querySelectorAll('input[name^=about]').forEach(b => b.checked = false)">Untick all</button>
+  </div>
+  <ul class="index blurbs">
+  {% for b in found %}
+    <li>
+      <div class="grow">
+        <a href="{{ url_for('book_page', code=b.copy_code) }}">{{ b.title }}</a>
+        <span class="muted">{{ b.authors|join(", ") }}{% if b.language %} · {{ b.language_name }}{% endif %}</span>
+        <details><summary class="muted">{{ b.text[:180] }}{% if b.text|length > 180 %}…{% endif %}</summary>
+          <p class="prose">{{ b.text }}</p></details>
+        <label class="check"><input type="checkbox" name="about:{{ b.edition_id }}" checked> About this edition</label>
+        {% if b.has_synopsis %}<span class="muted small">Already has a {{ b.language_name }} synopsis.</span>
+        {% else %}<label class="check"><input type="checkbox" name="synopsis:{{ b.edition_id }}"> Also the {{ b.language_name if b.language else "" }} synopsis</label>{% endif %}
+      </div>
+    </li>
+  {% endfor %}
+  </ul>
+  <div class="actions"><button type="submit">Save ticked</button></div>
+</form>
+{% endif %}
+{% endblock %}

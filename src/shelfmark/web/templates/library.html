@@ -13,6 +13,7 @@
 {% endfor %}
 
 <h1>{% if filters.values()|select|list %}{{ books|length }} of {{ total }} books{% else %}Library <span class="muted">({{ total }})</span>{% endif %}</h1>
+{% if blurbs_waiting %}<p class="note"><a href="{{ url_for('blurbs_page') }}">{{ blurbs_waiting }} edition{{ "s have" if blurbs_waiting != 1 else " has" }} a publisher's blurb waiting</a> to use as About this edition or synopsis.</p>{% endif %}
 {% if books %}<p class="muted export-link"><a href="{{ export_url }}">Export {{ "these" if filters.values()|select|list else "all" }} {{ books|length }} books</a></p>{% endif %}
 {% if not total %}
   <p>No books yet. <a href="{{ url_for('add') }}">Add the first one.</a></p>

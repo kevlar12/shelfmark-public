@@ -18,7 +18,7 @@ from shelfmark.core.lookup import _key, lookup
 # Fields a lookup can find, in the order they are shown.
 FIELDS = ("title", "subtitle", "authors", "translators", "illustrators", "first_published_year",
           "original_language", "story_series", "story_number", "publisher", "publication_year",
-          "edition_statement", "pages", "language")
+          "edition_statement", "pages", "language", "about")
 MAX_BOOKS = 25      # one run asks the services once per book, so keep it short
 
 

@@ -11,6 +11,7 @@ gets fewer pre-filled fields.
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -68,7 +69,32 @@ def parse_open_library(raw: dict, isbn13: str) -> dict:
     }
 
 
-def parse_google_books(raw: dict) -> dict:
+def clean_text(text: str | None) -> str | None:
+    """Plain text from a description that may hold HTML: paragraphs kept, tags and entities gone."""
+    if not text:
+        return None
+    text = re.sub(r"(?i)<br\s*/?>|</p>\s*<p[^>]*>|</?p[^>]*>", "\n\n", text)
+    text = html.unescape(re.sub(r"<[^>]+>", "", text))
+    paragraphs = [" ".join(p.split()) for p in re.split(r"\n\s*\n", text)]
+    return "\n\n".join(p for p in paragraphs if p) or None
+
+
+def google_description(raw: dict, isbn13: str | None = None) -> str | None:
+    """The description of the Google Books item for this ISBN (the first item if none says)."""
+    items = raw.get("items") or []
+    if not items:
+        return None
+    item = items[0]
+    if isbn13:
+        for candidate in items:
+            ids = (candidate.get("volumeInfo") or {}).get("industryIdentifiers") or []
+            if any(i.get("identifier") == isbn13 for i in ids):
+                item = candidate
+                break
+    return clean_text((item.get("volumeInfo") or {}).get("description"))
+
+
+def parse_google_books(raw: dict, isbn13: str | None = None) -> dict:
     items = raw.get("items") or []
     if not items:
         return {}
@@ -82,6 +108,7 @@ def parse_google_books(raw: dict) -> dict:
         "publication_year": _year(info.get("publishedDate")),
         "pages": info.get("pageCount"),
         "language": LANGUAGE_CODES.get(lang, lang),
+        "about": google_description(raw, isbn13),
     }
 
 
@@ -97,7 +124,7 @@ SERVICES = (
     ("openlibrary", lambda isbn: (OPEN_LIBRARY, {"bibkeys": f"ISBN:{isbn}", "jscmd": "data", "format": "json"}),
      lambda raw, isbn: parse_open_library(raw, isbn)),
     ("googlebooks", _google_request,
-     lambda raw, isbn: parse_google_books(raw)),
+     lambda raw, isbn: parse_google_books(raw, isbn)),
 )
 
 

@@ -13,7 +13,16 @@
   {% endfor %}
 </div>
 
+{% if book.synopses %}
+<h2>Synopsis</h2>
+{% for s in book.synopses %}
+  {% if loop.first %}{% if book.synopses|length > 1 %}<p class="muted small">{{ s.name }}</p>{% endif %}<p class="prose">{{ s.text }}</p>
+  {% else %}<details><summary class="muted">In {{ s.name }}</summary><p class="prose">{{ s.text }}</p></details>{% endif %}
+{% endfor %}
+{% endif %}
+
 <h2>Edition</h2>
+{% if book.about %}<p class="prose">{{ book.about }}</p>{% endif %}
 <dl>
   {% for name in ["isbn13", "publisher", "imprint", "publication_year", "language", "format", "pages", "edition_statement", "printing", "original_title", "original_language", "first_published_year"] %}
     {% if book[name] %}<dt>{{ name|label }}</dt><dd>{{ book[name]|label if name == "format" else book[name] }}</dd>{% endif %}

@@ -69,6 +69,18 @@
     <div><label for="edition_statement">Edition statement</label><input id="edition_statement" name="edition_statement" value="{{ book.edition_statement or '' }}"></div>
     <div><label for="printing">Printing</label><input id="printing" name="printing" value="{{ book.printing or '' }}"></div>
   </div>
+  <label for="about">About this edition <span class="muted">(translation, introduction, illustrations, binding…)</span></label>
+  <textarea id="about" name="about" rows="4">{{ book.about or '' }}</textarea>
+  <button type="button" class="secondary small" id="about-to-synopsis">Copy to synopsis</button>
+
+  <label for="synopsis">Synopsis <span class="muted">(what the book is about, in this edition's language; shared with other editions in that language)</span></label>
+  <textarea id="synopsis" name="synopsis" rows="5">{{ book.synopsis or '' }}</textarea>
+  <script>
+    document.getElementById('about-to-synopsis').addEventListener('click', function () {
+      var s = document.getElementById('synopsis'), a = document.getElementById('about');
+      if (!s.value.trim() || confirm('Replace the synopsis with the About text?')) s.value = a.value;
+    });
+  </script>
 
   <h2>Series and box set</h2>
   <div class="row">
