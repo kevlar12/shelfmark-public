@@ -168,3 +168,8 @@ def test_find_work_one_catalogue_down(tmp_path, memorial):
     app = create_app(tmp_path, lookup_client=fake_lookup_client(), nls=Down, porbase=FakeNls(title_records=[memorial]))
     data = app.test_client().get("/find-work?title=memorial").get_json()
     assert data["works"] and data["error"] == "Could not search NLS: timed out."
+
+
+def test_character_codes_from_the_server_are_turned_back():
+    r = printing("1U+00AA ed", 2026)
+    assert porbase.to_values(r)["edition_statement"] == "1ª ed"
