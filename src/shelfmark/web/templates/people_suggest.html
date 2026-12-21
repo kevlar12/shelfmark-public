@@ -20,6 +20,8 @@ their names in other languages.</p>
       <li><label class="check grow"><input type="radio" name="qid_{{ r.contributor_id }}" value="skip" checked>
         <span class="muted">Skip{% if not r.candidates %} (nothing found){% endif %}</span></label></li>
     </ul>
+    <input name="typed_{{ r.contributor_id }}" aria-label="Wikidata ID for {{ r.name }}"
+           placeholder="Or enter a Wikidata ID (Q…)" autocomplete="off">
   </section>
   {% endfor %}
   <div class="actions"><button type="submit">Link the chosen ones</button>

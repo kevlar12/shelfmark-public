@@ -263,3 +263,52 @@ def test_pages_say_what_to_set(tmp_path, monkeypatch):
     save_book(conn, paths, BookInput(title="Odyssey", authors=["Homer"]))
     r = app.test_client().get(f"/people/{pid(conn, 'Homer')}/link", follow_redirects=True)
     assert "set SHELFMARK_CONTACT in .env" in r.get_data(as_text=True)
+
+
+def test_link_page_does_not_preselect(web):
+    c, conn, _ = web
+    page = c.get(f"/people/{pid(conn, 'Homer')}/link").get_data(as_text=True)
+    assert 'name="qid"' in page and "checked" not in page and 'name="typed_id"' in page
+    r = c.post(f"/people/{pid(conn, 'Homer')}/link", data={}, follow_redirects=True)
+    assert "Pick an entry, or enter its Wikidata ID." in r.get_data(as_text=True)
+
+
+def test_parse_typed_ids():
+    assert wikidata.parse_id("Q6691") == "Q6691" and wikidata.parse_id(" q6691 ") == "Q6691"
+    assert wikidata.parse_id("https://www.wikidata.org/wiki/Q6691") == "Q6691"
+    assert wikidata.parse_id("https://m.wikidata.org/wiki/Special:EntityPage/Q6691#P31") == "Q6691"
+    assert wikidata.parse_id("Homer") is None and wikidata.parse_id("") is None
+
+
+def test_link_by_typed_id(web):
+    c, conn, _ = web
+    homer = pid(conn, "Homer")
+    r = c.post(f"/people/{homer}/link", data={"typed_id": "https://www.wikidata.org/wiki/Q6691"},
+               follow_redirects=True)
+    assert "Linked to Wikidata." in r.get_data(as_text=True)
+    assert people.page(conn, homer)["wikidata_id"] == HOMER
+    r = c.post(f"/people/{homer}/link", data={"typed_id": "the poet"}, follow_redirects=True)
+    assert "has no Wikidata ID in it" in r.get_data(as_text=True)
+
+
+def test_typed_id_wins_over_the_choice_in_suggest(web):
+    c, conn, _ = web
+    homer = pid(conn, "Homer")
+    page = c.get("/people/suggest").get_data(as_text=True)
+    assert f'name="typed_{homer}"' in page
+    c.post("/people/suggest", data={f"qid_{homer}": "skip", f"typed_{homer}": "q6691"})
+    assert people.page(conn, homer)["wikidata_id"] == HOMER
+
+
+def test_typed_id_shown_when_nothing_found(tmp_path):
+    real = fake_wiki()
+    def nothing(request):
+        if request.url.params.get("action") == "wbsearchentities":
+            return httpx.Response(200, json={"search": []})
+        return real.get(str(request.url))
+    app = create_app(tmp_path, wiki_client=httpx.Client(transport=httpx.MockTransport(nothing)))
+    paths = get_paths(tmp_path)
+    conn = db.connect(paths.db)
+    save_book(conn, paths, BookInput(title="Small press book", authors=["Unknown Writer"]))
+    page = app.test_client().get(f"/people/{pid(conn, 'Unknown Writer')}/link").get_data(as_text=True)
+    assert "Nothing found" in page and 'name="typed_id"' in page

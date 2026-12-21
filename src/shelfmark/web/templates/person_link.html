@@ -11,14 +11,24 @@
 <form method="post">
   <ul class="members">
     {% for f in found %}
-    <li><label class="check grow"><input type="radio" name="qid" value="{{ f.id }}" {{ 'checked' if loop.first }}>
+    <li><label class="check grow"><input type="radio" name="qid" value="{{ f.id }}">
       <span><strong>{{ f.label }}</strong> <span class="muted">{{ f.id }}</span><br>
       <span class="muted">{{ f.description or "(no description)" }}</span></span></label>
       <a class="plain small" href="https://www.wikidata.org/wiki/{{ f.id }}" rel="noopener" target="_blank">view</a></li>
     {% endfor %}
   </ul>
+  <label for="typed_id">Or enter the Wikidata ID</label>
+  <input id="typed_id" name="typed_id" placeholder="Q6691, or the page address from wikidata.org" autocomplete="off">
   <div class="actions"><button type="submit">Link</button>
     <a class="button secondary" href="{{ url_for('person_page', contributor_id=person.contributor_id) }}">Cancel</a></div>
 </form>
-{% elif not error %}<p class="muted">Nothing found. Try another spelling above.</p>{% endif %}
+{% else %}
+{% if not error %}<p class="muted">Nothing found. Try another spelling above, or enter the ID if you know it.</p>{% endif %}
+<form method="post">
+  <label for="typed_id">Wikidata ID</label>
+  <input id="typed_id" name="typed_id" placeholder="Q6691, or the page address from wikidata.org" autocomplete="off" required>
+  <div class="actions"><button type="submit">Link</button>
+    <a class="button secondary" href="{{ url_for('person_page', contributor_id=person.contributor_id) }}">Cancel</a></div>
+</form>
+{% endif %}
 {% endblock %}

@@ -28,6 +28,13 @@ class WikiError(Exception):
     """Wikidata or Wikipedia could not be asked."""
 
 
+def parse_id(text: str | None) -> str | None:
+    """A Wikidata ID from what was typed or pasted: 'Q6691', 'q6691', or an address such as
+    'https://www.wikidata.org/wiki/Q6691'. None if there is no ID in it."""
+    match = re.search(r"\b[Qq](\d+)\b", text or "")
+    return f"Q{match.group(1)}" if match else None
+
+
 def client() -> httpx.Client:
     """A client that identifies itself as Wikimedia requires: name, version, contact, library.
 
