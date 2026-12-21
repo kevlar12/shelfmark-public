@@ -211,6 +211,17 @@ def set_read(conn: sqlite3.Connection, copy_code: str, read: bool) -> bool:
     return n == 1
 
 
+def same_book(conn: sqlite3.Connection, copy_code: str) -> list[dict]:
+    """My other copies of the same book: the same work, or a work linked to the same Wikidata
+    entry (a translation and the original). [{'copy_code', 'title', 'language', 'read'}]."""
+    return [dict(r) for r in conn.execute(
+        "SELECT c2.copy_code, e2.title, e2.language, c2.read FROM copy c "
+        "JOIN edition e ON e.edition_id = c.edition_id JOIN work w ON w.work_id = e.work_id "
+        "JOIN work w2 ON w2.work_id = w.work_id OR (w.wikidata_id IS NOT NULL AND w2.wikidata_id = w.wikidata_id) "
+        "JOIN edition e2 ON e2.work_id = w2.work_id JOIN copy c2 ON c2.edition_id = e2.edition_id "
+        "WHERE c.copy_code = ? AND c2.copy_code <> c.copy_code ORDER BY c2.copy_code", (copy_code,))]
+
+
 def tidy_loan(book: BookInput, was: str | None = None) -> BookInput:
     """A borrower means the book is lent; a book that isn't lent has no borrower or date.
 

@@ -82,7 +82,16 @@
       <input type="hidden" name="read" value="{{ '0' if book.read else '1' }}">
       <label class="check readflag"><input type="checkbox" {% if book.read %}checked{% endif %} onchange="this.form.submit()"> {{ "Read" if book.read else "Not read yet" }}</label>
       <noscript><button type="submit" class="secondary small">{{ "Mark not read" if book.read else "Mark read" }}</button></noscript>
-    </form></dd>
+    </form>
+    {% if read_differs %}
+    <form method="post" action="{{ url_for('book_read_all', code=book.copy_code) }}" class="same-book small">
+      <input type="hidden" name="back" value="{{ request.full_path }}">
+      <span class="muted">Other copies of this book:</span>
+      {% for b in read_differs %}<label class="check muted"><input type="checkbox" name="other" value="{{ b.copy_code }}" checked>
+        <a class="plain" href="{{ url_for('book_page', code=b.copy_code) }}">{{ b.title }}</a>&nbsp;({{ b.copy_code }})</label>{% endfor %}
+      <button type="submit" class="secondary small">Also mark these as {{ "read" if book.read else "not read" }}</button>
+    </form>
+    {% endif %}</dd>
   {% for name in ["status", "condition", "acquired_from", "acquired_date", "price_paid", "notes"] if not (name == "status" and book.status == "lent") %}
     {% if book[name] %}<dt>{{ name|label }}</dt><dd>{{ book[name]|label if name in ["status", "condition"] else book[name] }}{% if name == "price_paid" %} {{ book.currency or "" }}{% endif %}</dd>{% endif %}
   {% endfor %}

@@ -112,3 +112,39 @@ def test_read_toggle_on_the_book_page_changes_only_that(env):
     c.post(f"/book/{code}/read", data={"read": "0", "back": "https://example.com/"})
     assert load_book(conn, code)["read"] is False
     assert c.post("/book/B999999/read", data={"read": "1"}).status_code == 404
+
+
+def test_mark_the_same_book_read_across_editions_and_translations(env):
+    conn, paths, data = env
+    from shelfmark.core.catalogue import same_book
+    pt = save_book(conn, paths, BookInput(title="Odisseia", authors=["Homero"], language="por"))
+    en = save_book(conn, paths, BookInput(title="The Odyssey", authors=["Homer"], language="eng"))
+    other = save_book(conn, paths, BookInput(title="Dune"))
+    assert same_book(conn, pt) == []                          # separate works, not linked yet
+    conn.execute("UPDATE work SET wikidata_id = 'Q35160' WHERE title IN ('Odisseia', 'The Odyssey')")
+    conn.commit()
+    assert [b["copy_code"] for b in same_book(conn, pt)] == [en]
+    c = create_app(data).test_client()
+    c.post(f"/book/{pt}/read", data={"read": "1"})
+    page = c.get(f"/book/{pt}").get_data(as_text=True)
+    assert "Also mark these as read" in page and f"({en})" in page and f"({other})" not in page
+    assert f'name="other" value="{en}" checked' in page
+    c.post(f"/book/{pt}/read-all", data={"back": f"/book/{pt}"})               # all unticked: nothing
+    assert load_book(conn, en)["read"] is False
+    c.post(f"/book/{pt}/read-all", data={"other": [en, other], "back": f"/book/{pt}"})
+    assert load_book(conn, en)["read"] is True
+    assert load_book(conn, other)["read"] is False            # not the same book: ignored even if sent
+    assert "Also mark as" not in c.get(f"/book/{pt}").get_data(as_text=True)     # all agree now
+
+
+def test_a_different_text_can_be_left_out(env):
+    conn, paths, data = env
+    now = save_book(conn, paths, BookInput(title="The Hobbit", read=True))
+    work = load_book(conn, now)["work_id"]
+    facsimile = save_book(conn, paths, BookInput(title="The Hobbit (1937 facsimile)"))
+    second = save_book(conn, paths, BookInput(title="The Hobbit (illustrated)"))
+    conn.execute("UPDATE edition SET work_id = ? WHERE title LIKE 'The Hobbit (%'", (work,))
+    conn.commit()
+    c = create_app(data).test_client()
+    c.post(f"/book/{now}/read-all", data={"other": [second]})           # facsimile unticked
+    assert load_book(conn, second)["read"] is True and load_book(conn, facsimile)["read"] is False

@@ -747,6 +747,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         return render_template("book.html", book=book, views=VIEWS, nav=book_neighbours(code),
                                wiki_text=works.wikipedia(conn(), code),
                                synopsis_language=catalogue.language_name(book["language"]),
+                               read_differs=[b for b in catalogue.same_book(conn(), code)
+                                             if bool(b["read"]) != book["read"]],
                                wiki_on=app.config["WIKI_CLIENT"] is not None)
 
     def back_to_book(code: str):
@@ -893,6 +895,18 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         return {"prev": link(codes[i - 1] if i > 0 else None),
                 "next": link(codes[i + 1] if i + 1 < len(codes) else None),
                 "position": i + 1, "total": len(codes), "context": context, "back": back, "name": name}
+
+    @app.post("/book/<code>/read-all")
+    def book_read_all(code):
+        """Give the other copies of the same book this copy's read state."""
+        book = catalogue.load_book(conn(), code)
+        if book is None:
+            abort(404)
+        chosen = set(request.form.getlist("other"))
+        for other in catalogue.same_book(conn(), code):
+            if other["copy_code"] in chosen:
+                catalogue.set_read(conn(), other["copy_code"], book["read"])
+        return back_to_book(code)
 
     @app.post("/book/<code>/read")
     def book_read(code):
