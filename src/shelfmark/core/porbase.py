@@ -30,7 +30,9 @@ def is_portuguese(isbn13: str | None) -> bool:
 
 
 def search(pqf: str) -> list[pymarc.Record]:
-    return nls.search(pqf, server=SERVER, syntax="unimarc")
+    # Over Z39.50, PORBASE sends ISO 5426 (an older library character set, declared in
+    # field 100 as '0103'); records downloaded from its website come as Latin-1 instead.
+    return nls.search(pqf, server=SERVER, syntax="unimarc", charset="ISO5426")
 
 
 def by_isbn(isbn13: str) -> list[pymarc.Record]:
@@ -149,6 +151,18 @@ def _series(record) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _original_title_note(record) -> str | None:
+    """The original title of a translation, from a note: 'Tít. orig.: Morgon og kveld'.
+
+    Portuguese records usually give it this way rather than in field 454 ('translation of').
+    """
+    for text in _subs(record, "300", "a") + _subs(record, "304", "a"):
+        match = re.search(r"T[íi]t(?:ulo|\.)?\s*orig(?:inal|\.)?\s*:?\s*(.+)", text, re.I)
+        if match:
+            return _clean(match.group(1).strip().rstrip("."))
+    return None
+
+
 def to_values(record: pymarc.Record) -> dict:
     """The form fields this record can fill. Titles keep Portuguese sentence case."""
     publisher, year = _publication(record)
@@ -164,7 +178,7 @@ def to_values(record: pymarc.Record) -> dict:
         "pages": _pages(record),
         "language": language,
         "original_language": original if original and original != language else None,
-        "original_title": _clean(_first(record, "454", "t")),          # "translation of"
+        "original_title": _clean(_first(record, "454", "t")) or _original_title_note(record),
         "edition_statement": _clean(_first(record, "205", "a")),
         "publisher_series": series,
         "publisher_number": number,

@@ -1,8 +1,8 @@
 """Look up book details by ISBN, to pre-fill the form.
 
-Order: Open Library first, then Google Books, then library catalogues for any fields
-still empty: PORBASE for Portuguese ISBNs (see porbase.py), then the National Library
-of Scotland (see nls.py).
+Order: for Portuguese ISBNs, PORBASE first (see porbase.py). Then Open Library, then
+Google Books, then the National Library of Scotland (see nls.py), each filling only the
+fields still empty.
 Every response is stored raw in source_record (found or not), so values can be
 traced and re-parsed later without asking again. A cached response is reused
 unless refresh=True. Lookups never raise: if a service is down, the form simply
@@ -202,13 +202,21 @@ def lookup(conn: sqlite3.Connection, isbn13: str, client: httpx.Client | None = 
     """Look up one ISBN. Fills each field from the first service that has it.
 
     nls_isbn / porbase_isbn: functions isbn13 -> MARC records (nls.by_isbn, porbase.by_isbn),
-    or None to skip that catalogue. PORBASE is only asked for Portuguese ISBNs.
+    or None to skip that catalogue. PORBASE is only asked for Portuguese ISBNs, and first:
+    the Portuguese national catalogue knows Portuguese books better than Open Library or
+    Google (which have, for example, given French as the language of a Portuguese novel).
     """
+    from shelfmark.core import nls, porbase
     result = LookupResult()
     own_client = client is None
     client = client or httpx.Client(timeout=TIMEOUT, follow_redirects=True,
                                     headers={"User-Agent": _user_agent()})
     try:
+        # Several printings can share one ISBN in PORBASE, so only what all its records
+        # agree on is used; the services below fill what it leaves empty (often the year).
+        if porbase_isbn is not None and porbase.is_portuguese(isbn13):
+            _ask_catalogue(conn, "porbase", porbase.SERVER, isbn13, porbase_isbn, porbase.merge_agreeing,
+                           refresh, result)
         for source, request, parse in SERVICES:
             if all(result.values.get(f) not in (None, "", []) for f in FIELDS):
                 break                                   # nothing left to fill
@@ -229,12 +237,6 @@ def lookup(conn: sqlite3.Connection, isbn13: str, client: httpx.Client | None = 
                 if value not in (None, "", []) and result.values.get(name) in (None, "", []):
                     result.values[name] = value
                     result.sources[name] = record_id
-        from shelfmark.core import nls, porbase
-        # Portuguese ISBNs: the Portuguese union catalogue first. Several printings can share
-        # one ISBN there, so only what all its records agree on is used.
-        if porbase_isbn is not None and porbase.is_portuguese(isbn13):
-            _ask_catalogue(conn, "porbase", porbase.SERVER, isbn13, porbase_isbn, porbase.merge_agreeing,
-                           refresh, result)
         if nls_isbn is not None and any(_empty(result.values.get(f)) for f in FIELDS):
             _ask_catalogue(conn, "nls", nls.SERVER, isbn13, nls_isbn, lambda rs: nls.to_values(rs[0]),
                            refresh, result)

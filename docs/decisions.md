@@ -163,14 +163,22 @@ Columns always come out in the form's order.
 ### D25 – PORBASE for Portuguese books
 PORBASE, the Portuguese national union catalogue (National Library of Portugal and other
 Portuguese libraries), is open over Z39.50 (server list at zzz.porbase.org; data CC0).
-- ISBN lookup asks it for Portuguese ISBNs (978-972, 978-989), before NLS.
+- ISBN lookup asks it first for Portuguese ISBNs (978-972, 978-989), before Open Library
+  and Google: they have given wrong details for Portuguese books (French as the language of
+  Memorial do convento). They and NLS then fill what PORBASE leaves empty, often the year.
+- Translations: original language from 101 $c; original title from 454, or from the note
+  'Tít. orig.: …' that Portuguese records usually use; translators from 702 with code 730.
 - Portuguese publishers often keep one ISBN across printings ("edições"), so an ISBN can
   return several records. Only fields that all of them agree on are filled; year, edition
   and pages are left for me when they differ.
 - "Find work by title" asks PORBASE and NLS together; each result says which one it is from.
 - Records are UNIMARC (200 title, 205 edition, 210/214 publication, 215 pages, 225 series,
-  700-702 people with role codes). They arrive in Latin-1 although they say otherwise, so
-  records that are not valid UTF-8 are read as Latin-1. Portuguese titles keep sentence case.
+  700-702 people with role codes). Over Z39.50 they come in ISO 5426, an older library
+  character set (accent before its letter); yaz-marcdump converts them to UTF-8. Records
+  downloaded from the website come as Latin-1 instead, and are read as such. Accented letters
+  are then put in composed form (NFC), so 'José' from a record equals 'José' typed.
+  Characters the server cannot send come as codes ('U+00AA') and are turned back.
+  Portuguese titles keep sentence case.
 - SHELFMARK_NLS=off / SHELFMARK_PORBASE=off in .env switch a catalogue off (compose.yaml now
   passes these into the container; before, SHELFMARK_NLS never reached it).
 

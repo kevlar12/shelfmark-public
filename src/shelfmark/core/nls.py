@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import unicodedata
 from pathlib import Path
 
 import pymarc
@@ -68,8 +69,41 @@ def read_records(data: bytes) -> list[pymarc.Record]:
                 continue
         except Exception:
             continue
-        records.append(record)
+        records.append(_composed(record))
     return records
+
+
+def _composed(record: pymarc.Record) -> pymarc.Record:
+    """Use the composed form of accented letters (NFC), as typed text has.
+
+    Converted records can hold 'e' + a separate accent mark; it looks the same as 'é'
+    but does not compare equal, so 'José' would become a second person.
+    """
+    nfc = lambda v: unicodedata.normalize("NFC", v) if isinstance(v, str) else v
+    for f in record.fields:
+        if f.is_control_field():
+            f.data = nfc(f.data)
+        else:
+            f.subfields = [pymarc.Subfield(sf.code, nfc(sf.value)) for sf in f.subfields]
+    return record
+
+
+def to_utf8(data: bytes, charset: str) -> bytes:
+    """Convert MARC records from an old library character set (e.g. ISO5426) to UTF-8, with yaz-marcdump.
+
+    yaz-marcdump rewrites each record properly (lengths and directory), which a plain
+    text conversion of the bytes would break.
+    """
+    if not shutil.which("yaz-marcdump"):
+        raise NlsError("yaz-marcdump is not installed")
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "in.mrc"
+        source.write_bytes(data)
+        run = subprocess.run(["yaz-marcdump", "-f", charset, "-t", "UTF-8", "-o", "marc", str(source)],
+                             capture_output=True, timeout=TIMEOUT)
+        if run.returncode != 0:
+            raise NlsError(f"could not convert records from {charset}")
+        return run.stdout
 
 
 def _latin1_record(chunk: bytes) -> pymarc.Record:
@@ -89,12 +123,12 @@ def _latin1_record(chunk: bytes) -> pymarc.Record:
 
 
 def search(pqf: str, limit: int = MAX_RECORDS, server: str | None = None,
-           syntax: str = "usmarc") -> list[pymarc.Record]:
+           syntax: str = "usmarc", charset: str | None = None) -> list[pymarc.Record]:
     """Run one search (in PQF, yaz's query language) and return up to `limit` MARC records.
 
     Records are asked for one at a time, so a search with fewer hits than `limit`
     simply returns what there is. `server` defaults to NLS; PORBASE passes its own,
-    with syntax 'unimarc'.
+    with syntax 'unimarc' and charset 'ISO5426' (the character set its records use).
     """
     if not shutil.which("yaz-client"):
         raise NlsError("yaz-client is not installed")
@@ -102,15 +136,19 @@ def search(pqf: str, limit: int = MAX_RECORDS, server: str | None = None,
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "records.mrc"
         try:
+            # yaz-client also prints the records, in whatever character set they use:
+            # read that output leniently, it is only checked for the connection message.
             run = subprocess.run(["yaz-client", "-m", str(out), server or SERVER], input="\n".join(commands) + "\n",
-                                 capture_output=True, text=True, timeout=TIMEOUT)
+                                 capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                 timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             raise NlsError("timed out") from None
         if "Connecting...OK" not in run.stdout:
             raise NlsError("could not connect")
         if not out.exists():
             return []
-        return read_records(out.read_bytes())
+        data = out.read_bytes()
+        return read_records(to_utf8(data, charset) if charset else data)
 
 
 def by_isbn(isbn13: str) -> list[pymarc.Record]:
