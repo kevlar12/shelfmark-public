@@ -32,6 +32,7 @@
   <span class="when-selecting">
     <button type="button" class="secondary" id="select-all">Select all {{ books|length }}</button>
     <span id="select-count" class="muted">0 selected</span>
+    <span class="muted small range-hint">Shift-click to select a range</span>
     <button type="submit" id="select-edit" disabled>Edit selected</button>
     <button type="submit" class="secondary" id="select-lookup" formaction="{{ url_for('lookup_again') }}" disabled>Look up again</button>
     <button type="submit" class="secondary" id="select-export" formaction="{{ url_for('export_page') }}" disabled>Export</button>
@@ -75,23 +76,35 @@
     document.getElementById('select-toggle').addEventListener('click', function () {
       var on = document.body.classList.toggle('selecting');
       this.textContent = on ? 'Done' : 'Select';
-      if (!on) { boxes.forEach(function (b) { b.checked = false; }); update(); }
+      if (!on) { boxes.forEach(function (b) { b.checked = false; }); last = null; update(); }
     });
     document.getElementById('select-all').addEventListener('click', function () {
       var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
       boxes.forEach(function (b) { b.checked = !all; });
       update();
     });
+    // Shift-click: everything between the last book clicked and this one gets this one's state.
+    var list = Array.prototype.slice.call(boxes), last = null;
+    function clicked(box, shift) {
+      var at = list.indexOf(box);
+      if (shift && last !== null && last !== at) {
+        var from = Math.min(last, at), to = Math.max(last, at);
+        for (var i = from; i <= to; i++) list[i].checked = box.checked;
+        if (window.getSelection) window.getSelection().removeAllRanges();   // no stray text highlight
+      }
+      last = at;
+      update();
+    }
     form.querySelectorAll('.cardwrap .card').forEach(function (card) {
       card.addEventListener('click', function (e) {
         if (!document.body.classList.contains('selecting')) return;
         e.preventDefault();
         var box = card.parentNode.querySelector('input[name=code]');
         box.checked = !box.checked;
-        update();
+        clicked(box, e.shiftKey);
       });
     });
-    boxes.forEach(function (b) { b.addEventListener('change', update); });
+    boxes.forEach(function (b) { b.addEventListener('click', function (e) { clicked(b, e.shiftKey); }); });
   })();
 </script>
 {% endif %}
