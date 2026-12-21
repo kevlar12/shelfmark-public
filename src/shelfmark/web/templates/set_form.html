@@ -36,9 +36,10 @@
     <div><label for="isbn13">ISBN of the set</label><input id="isbn13" name="isbn13" inputmode="numeric" value="{{ box.isbn13 or '' }}"></div>
     <div><label for="publisher">Publisher</label><input id="publisher" name="publisher" data-suggest="publishers" autocomplete="off" value="{{ box.publisher or '' }}"></div>
     <div><label for="publication_year">Year</label><input id="publication_year" name="publication_year" inputmode="numeric" value="{{ box.publication_year or '' }}"></div>
-    <div><label for="location">Location</label><input id="location" name="location" data-suggest="locations" autocomplete="off" value="{{ box.location or '' }}"></div>
+    <div><label for="place">Place</label><input id="place" name="place" data-suggest="places" autocomplete="off" value="{{ box.place or '' }}"></div>
+    <div><label for="location">Shelf or room</label><input id="location" name="location" data-suggest="locations" autocomplete="off" value="{{ box.location or '' }}"></div>
   </div>
-  <p class="muted">The set's location is used for every book in it.</p>
+  <p class="muted">The set's place and shelf are used for every book in it.</p>
   <label for="notes">Notes</label>
   <textarea id="notes" name="notes">{{ box.notes or '' }}</textarea>
 

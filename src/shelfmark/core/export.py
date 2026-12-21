@@ -44,8 +44,12 @@ COLUMNS = (
     ("set_code", "Box set code", "Series and set", False),
     ("set_title", "Box set", "Series and set", False),
     ("set_position", "Position in set", "Series and set", False),
-    ("location", "Location", "My copy", True),
+    ("place", "Place", "My copy", True),
+    ("location", "Shelf", "My copy", True),
     ("status", "Status", "My copy", True),
+    ("lent_to", "Lent to", "My copy", False),
+    ("lent_since", "Lent since", "My copy", False),
+    ("read", "Read", "My copy", False),
     ("condition", "Condition", "My copy", False),
     ("signed", "Signed", "My copy", False),
     ("acquired_date", "Acquired", "My copy", False),
@@ -70,6 +74,7 @@ def rows(conn: sqlite3.Connection, copy_codes: list[str]) -> list[dict]:
             continue
         book["photos"] = sorted(book.get("photos", {}).values())
         book["signed"] = bool(book.get("signed")) if book.get("signed") is not None else None
+        book["read"] = bool(book.get("read"))
         out.append({k: book.get(k) for k in KEYS})
     return out
 

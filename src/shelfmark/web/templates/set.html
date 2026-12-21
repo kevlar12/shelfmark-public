@@ -16,7 +16,10 @@
   {% for name in ["isbn13", "publisher", "publication_year", "notes"] if box[name] %}
     <dt>{{ name|label }}</dt><dd>{{ box[name] }}</dd>
   {% endfor %}
-  {% if box.location %}<dt>Location</dt><dd><a class="plain" href="{{ url_for('library', location=box.location) }}">{{ box.location }}</a></dd>{% endif %}
+  {% if box.place or box.location %}<dt>Where</dt><dd>
+    {%- if box.place %}<a class="plain" href="{{ url_for('library', place=box.place) }}">{{ box.place }}</a>{% endif %}
+    {%- if box.place and box.location %} › {% endif %}
+    {%- if box.location %}<a class="plain" href="{{ url_for('library', location=box.location) }}">{{ box.location }}</a>{% endif %}</dd>{% endif %}
 </dl>
 
 <h2>Books in this set · {{ box.set_code }}</h2>

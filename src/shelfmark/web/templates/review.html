@@ -102,8 +102,9 @@
       <select id="condition" name="condition"><option value=""></option>
         {% for c in conditions %}<option value="{{ c }}" {% if book.condition == c %}selected{% endif %}>{{ c|label }}</option>{% endfor %}
       </select></div>
-    <div><label for="location">Location</label><input id="location" name="location" data-suggest="locations" autocomplete="off" value="{{ book.location or '' }}">
-      {% if book.set_title %}<span class="muted">While in a box set, the set's location is used.</span>{% endif %}</div>
+    <div><label for="place">Place (e.g. Glasgow)</label><input id="place" name="place" data-suggest="places" autocomplete="off" value="{{ book.place or '' }}"></div>
+    <div><label for="location">Shelf or room</label><input id="location" name="location" data-suggest="locations" autocomplete="off" value="{{ book.location or '' }}">
+      {% if book.set_title %}<span class="muted">While in a box set, the set's place and shelf are used.</span>{% endif %}</div>
     <div><label for="acquired_from">Bought from</label><input id="acquired_from" name="acquired_from" value="{{ book.acquired_from or '' }}"></div>
     <div><label for="acquired_date">When (e.g. 2021 or 2021-04)</label><input id="acquired_date" name="acquired_date" value="{{ book.acquired_date or '' }}"></div>
     <div><label for="price_paid">Price paid</label><input id="price_paid" name="price_paid" inputmode="decimal" value="{{ book.price_paid if book.price_paid is not none else '' }}"></div>
@@ -113,7 +114,13 @@
         {% for s in statuses %}<option value="{{ s }}" {% if (book.status or 'owned') == s %}selected{% endif %}>{{ s|label }}</option>{% endfor %}
       </select></div>
     <div><label><input type="checkbox" name="signed" {% if book.signed %}checked{% endif %}> Signed</label></div>
+    <div><label><input type="checkbox" name="read" {% if book.read %}checked{% endif %}> Read</label></div>
   </div>
+  <div class="row">
+    <div><label for="lent_to">Lent to</label><input id="lent_to" name="lent_to" data-suggest="borrowers" autocomplete="off" value="{{ book.lent_to or '' }}"></div>
+    <div><label for="lent_since">Since (optional)</label><input id="lent_since" name="lent_since" autocomplete="off" placeholder="e.g. 2019" value="{{ book.lent_since or '' }}"></div>
+  </div>
+  <p class="muted">A name here marks the book as lent. Setting the status back to owned clears it.</p>
   <label for="notes">Notes</label>
   <textarea id="notes" name="notes">{{ book.notes or '' }}</textarea>
 

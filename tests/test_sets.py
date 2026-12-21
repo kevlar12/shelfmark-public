@@ -58,7 +58,7 @@ def test_upgrade_from_version_2_keeps_photos(tmp_path):
         conn.execute("INSERT INTO image (copy_id, view, path, sha256) VALUES (?, 'front', 'B000001/front.jpg', 'x')",
                      (copy,))
     assert db.migrate(conn) == ["0003_box_sets.sql", "0004_nls_source.sql", "0005_porbase_source.sql", "0006_people_authority.sql",
-                                   "0007_synopsis_and_about.sql"]
+                                   "0007_synopsis_and_about.sql", "0008_place_loans_read.sql"]
     assert [tuple(r) for r in conn.execute("SELECT copy_id, set_id, view, path FROM image")] == \
         [(copy, None, "front", "B000001/front.jpg")]
     assert load_book(conn, "B000001")["photos"] == {"front": "B000001/front.jpg"}

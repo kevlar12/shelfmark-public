@@ -39,8 +39,14 @@
 
 <h2>My copy · {{ book.copy_code }}</h2>
 <dl>
-  {% for name in ["status", "condition", "location", "acquired_from", "acquired_date", "price_paid", "notes"] %}
-    {% if book[name] %}<dt>{{ name|label }}</dt><dd>{% if name == "location" %}<a class="plain" href="{{ url_for('library', location=book.location) }}">{{ book.location }}</a>{% else %}{{ book[name]|label if name in ["status", "condition"] else book[name] }}{% endif %}{% if name == "price_paid" %} {{ book.currency or "" }}{% endif %}</dd>{% endif %}
+  {% if book.place or book.location %}<dt>Where</dt><dd>
+    {%- if book.place %}<a class="plain" href="{{ url_for('library', place=book.place) }}">{{ book.place }}</a>{% endif %}
+    {%- if book.place and book.location %} › {% endif %}
+    {%- if book.location %}<a class="plain" href="{{ url_for('library', location=book.location) }}">{{ book.location }}</a>{% endif %}</dd>{% endif %}
+  {% if book.status == "lent" %}<dt>On loan</dt><dd>{% if book.lent_to %}to {{ book.lent_to }}{% else %}yes{% endif %}{% if book.lent_since %}, since {{ book.lent_since }}{% endif %}</dd>{% endif %}
+  <dt>Read</dt><dd>{{ "yes" if book.read else "no" }}</dd>
+  {% for name in ["status", "condition", "acquired_from", "acquired_date", "price_paid", "notes"] if not (name == "status" and book.status == "lent") %}
+    {% if book[name] %}<dt>{{ name|label }}</dt><dd>{{ book[name]|label if name in ["status", "condition"] else book[name] }}{% if name == "price_paid" %} {{ book.currency or "" }}{% endif %}</dd>{% endif %}
   {% endfor %}
   {% if book.signed %}<dt>Signed</dt><dd>yes</dd>{% endif %}
 </dl>
