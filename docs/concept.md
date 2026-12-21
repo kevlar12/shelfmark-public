@@ -97,6 +97,8 @@ Nothing is ever deleted on the drive.
 
 ## 6. Roadmap
 
+### Done
+
 | Step | Outcome |
 |---|---|
 | 1 Cleanup ✓ | Scanner machinery removed; docs match the new plan. |
@@ -104,7 +106,30 @@ Nothing is ever deleted on the drive.
 | 3 Lookup ✓ | Open Library, then Google Books; raw responses kept. |
 | 4 Web form ✓ | Add, list, view and edit books. |
 | 5 Run ✓ | Web service in Docker; first real books catalogued. |
-| Later | Series pages, search, data-quality report, export. |
+| 6 Catalogue tools ✓ | Search, sorting, series and authors pages, batch edit, box sets, export (CSV, JSON). |
+| 7 More sources ✓ | National Library of Scotland and PORBASE over Z39.50; PORBASE first for Portuguese ISBNs; Look up again. |
+| 8 People and works ✓ | Wikidata links for people (bios, other names) and for editions and works ("From Wikipedia", closed, may contain spoilers). |
+| 9 Descriptions ✓ | Synopsis per work and language; About this edition; publisher blurbs harvested from stored lookups. |
+| 10 Everyday use ✓ | Place › shelf, loans, read flag (also across copies of the same book), browsing between books, photo viewer, list searches, range selection. |
+| 11 Public ✓ | Repository public under the MIT licence, with history rewritten to a private address and an account of how it was built. |
+
+### Next
+
+| Step | Outcome |
+|---|---|
+| 12 Z39.50 in Python | A small client for PORBASE and NLS, with ISO 5426 character conversion, replacing `yaz`. Same results, checked against the stored sample records. |
+| 13 Portable version | A branch, merged back when done. Runs from a USB drive on Mac and Windows with a double-click; phones on the same Wi-Fi join with a QR code and an access code; PORBASE first; no Google key; a Stop button and backups on the drive. |
+| 14 Installer and user guide | Launchers and a script that prepares a drive; a short guide with screenshots made from sample data, not a real library. |
+| 15 Cloud backup | `shelfmark backup` writes a consistent snapshot; rclone uploads it on a timer. Proton Drive by default; Google Drive, OneDrive or Dropbox possible, encrypted with rclone crypt. Daily and monthly snapshots kept. |
+
+### Later, or still to decide
+
+- **Genres.** My own short list, with suggestions from Wikidata's genre property, then Open Library's subjects. Assigned per work, and per series for the gaps.
+- **Merging works** linked to the same Wikidata entry (Odisseia and The Odyssey become one work with two editions), and offering Wikidata's facts where they disagree.
+- **Comics.** Check the model before cataloguing DC: crossovers may need more than one story series, or reading-order lists.
+- **Sharing.** A read-only snapshot page for family (no server, private details left out), or a read-only mode on the server. Logins only if others ever need to edit.
+- **Restore test.** Restore a backup onto a spare folder and check books and photos are all there.
+- **Data-quality report.** What is missing or inconsistent across the catalogue.
 
 ## 7. Lessons from the barcode pilot
 
