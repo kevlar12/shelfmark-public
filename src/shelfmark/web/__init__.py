@@ -25,6 +25,7 @@ from shelfmark.config import get_paths
 from shelfmark.core import catalogue, db, export, isbn as isbn_tools, refill
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
+from shelfmark.core import porbase as porbase_module
 from shelfmark.core.lookup import lookup, match_existing
 from shelfmark.core.photos import VIEWS, open_upright, prepare
 
@@ -42,28 +43,39 @@ LABELS = {"isbn13": "ISBN", "very_good": "Very good", "mass_market": "Mass-marke
 VIEW_LABELS = {"imprint": "Imprint page", "barcode": "Barcode close-up"}
 
 
-class NoNls:
-    """NLS switched off: no third source, and title search says so."""
+class NoCatalogue:
+    """A library catalogue switched off: not asked in lookups or title search."""
     by_isbn = None
+    off = True
 
     @staticmethod
     def find_works(title, author=None):
-        raise nls_module.NlsError("the NLS catalogue is switched off")
+        raise nls_module.NlsError("switched off")
 
 
-def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None) -> Flask:
-    """nls: the NLS catalogue (shelfmark.core.nls, or a fake in tests).
+NoNls = NoCatalogue      # the old name
 
-    It is used by default, unless SHELFMARK_NLS=off, or a test passes a fake lookup client
-    without a fake NLS (so tests never reach the real catalogue).
+
+def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None, porbase=None) -> Flask:
+    """nls, porbase: the library catalogues (shelfmark.core.nls / .porbase, or fakes in tests).
+
+    Both are used by default, unless SHELFMARK_NLS=off or SHELFMARK_PORBASE=off, or a test
+    passes a fake lookup client without fakes for them (so tests never reach a real catalogue).
     """
+    def pick_catalogue(given, module, switch):
+        if given is not None:
+            return given
+        if lookup_client is not None or os.environ.get(switch, "on") == "off":
+            return NoCatalogue
+        return module
+
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=secrets.token_hex(16),        # only used for flash messages
         MAX_CONTENT_LENGTH=150 * 1024 * 1024,    # five photos from a good camera
         LOOKUP_CLIENT=lookup_client,             # tests pass a fake one
-        NLS=nls or (NoNls if lookup_client is not None or os.environ.get("SHELFMARK_NLS", "on") == "off"
-                    else nls_module),
+        NLS=pick_catalogue(nls, nls_module, "SHELFMARK_NLS"),
+        PORBASE=pick_catalogue(porbase, porbase_module, "SHELFMARK_PORBASE"),
     )
     paths = get_paths(data_dir)
     paths.ensure_folders()
@@ -343,7 +355,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None)
         if code:
             book["isbn13"] = code
             result = lookup(conn(), code, client=app.config["LOOKUP_CLIENT"],
-                            nls_isbn=app.config["NLS"].by_isbn)
+                            nls_isbn=app.config["NLS"].by_isbn, porbase_isbn=app.config["PORBASE"].by_isbn)
             book.update(result.values)
             sources = result.sources
             if result.found_in:
@@ -444,7 +456,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None)
             return redirect(url_for("library"))
         refresh = request.args.get("refresh") == "1"
         results = refill.review(conn(), codes, client=app.config["LOOKUP_CLIENT"],
-                                nls_isbn=app.config["NLS"].by_isbn, refresh=refresh)
+                                nls_isbn=app.config["NLS"].by_isbn, porbase_isbn=app.config["PORBASE"].by_isbn,
+                                refresh=refresh)
         return render_template("lookup_again.html", results=results, refresh=refresh,
                                more=max(0, len(codes) - refill.MAX_BOOKS),
                                back=request.args.get("back") or url_for("library"),
@@ -468,16 +481,30 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None)
 
     @app.get("/find-work")
     def find_work():
-        """Works matching a title (and author), from NLS, for the 'Find work by title' button."""
+        """Works matching a title (and author), from the library catalogues, for 'Find work by title'."""
         title = request.args.get("title", "").strip()
         if len(title) < 2:
             return jsonify(works=[], error="Type a title first.")
-        try:
-            records = app.config["NLS"].find_works(title, request.args.get("author", "").strip() or None)
-        except nls_module.NlsError as exc:
-            return jsonify(works=[], error=f"Could not search the NLS catalogue: {exc}.")
-        works = [match_existing(conn(), w) for w in nls_module.work_candidates(records)]
-        return jsonify(works=works, error=None if works else "No matching works found.")
+        author = request.args.get("author", "").strip() or None
+        works, problems, asked = [], [], 0
+        for name, cat, candidates in (("PORBASE", app.config["PORBASE"], porbase_module.work_candidates),
+                                      ("NLS", app.config["NLS"], nls_module.work_candidates)):
+            if getattr(cat, "off", False):
+                continue
+            asked += 1
+            try:
+                works += candidates(cat.find_works(title, author))
+            except nls_module.NlsError as exc:
+                problems.append(f"{name}: {exc}")
+        if not asked:
+            return jsonify(works=[], error="The library catalogues are switched off.")
+        works = [match_existing(conn(), w) for w in works]
+        error = None
+        if not works:
+            error = "No matching works found." + (f" (Could not search {'; '.join(problems)}.)" if problems else "")
+        elif problems:
+            error = f"Could not search {'; '.join(problems)}."
+        return jsonify(works=works, error=error)
 
     # ------------------------------------------------------------ box sets
 

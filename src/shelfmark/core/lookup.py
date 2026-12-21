@@ -1,7 +1,8 @@
 """Look up book details by ISBN, to pre-fill the form.
 
-Order: Open Library first, then Google Books, then the National Library of Scotland
-(see nls.py) for any fields still empty.
+Order: Open Library first, then Google Books, then library catalogues for any fields
+still empty: PORBASE for Portuguese ISBNs (see porbase.py), then the National Library
+of Scotland (see nls.py).
 Every response is stored raw in source_record (found or not), so values can be
 traced and re-parsed later without asking again. A cached response is reused
 unless refresh=True. Lookups never raise: if a service is down, the form simply
@@ -131,33 +132,37 @@ def _empty(value) -> bool:
     return value in (None, "", [])
 
 
-def _ask_nls(conn, isbn13: str, nls_isbn, refresh: bool, result: LookupResult) -> None:
-    """The third source: MARC records from NLS, stored raw like the others."""
+def _ask_catalogue(conn, source: str, server: str, isbn13: str, fetch, to_values, refresh: bool,
+                   result: LookupResult) -> None:
+    """A library catalogue over Z39.50 (NLS or PORBASE): MARC records, stored raw like the others.
+
+    fetch: isbn13 -> MARC records. to_values: records -> form fields.
+    """
     from shelfmark.core import nls
-    cached = None if refresh else _cached(conn, "nls", isbn13)
+    cached = None if refresh else _cached(conn, source, isbn13)
     if cached:
         record_id, data = cached
     else:
         try:
-            records, status, error = nls_isbn(isbn13), 200, None
+            records, status, error = fetch(isbn13), 200, None
         except nls.NlsError as exc:
-            records, status, error = [], None, f"nls: {exc}"
+            records, status, error = [], None, f"{source}: {exc}"
         data = nls.as_json(records) if status == 200 else None
         with conn:
             record_id = conn.execute(
                 "INSERT INTO source_record (source, query_isbn13, request_url, http_status, found, raw_json) "
-                "VALUES ('nls', ?, ?, ?, 0, ?)",
-                (isbn13, f"z3950://{nls.SERVER}?isbn={isbn13}", status,
+                "VALUES (?, ?, ?, ?, 0, ?)",
+                (source, isbn13, f"z3950://{server}?isbn={isbn13}", status,
                  json.dumps(data, ensure_ascii=False) if data is not None else None)).lastrowid
         if error:
             result.errors.append(error)
     records = nls.from_json(data or [])
     if not records:
         return
-    result.found_in.append("nls")
+    result.found_in.append(source)
     with conn:
         conn.execute("UPDATE source_record SET found = 1 WHERE record_id = ?", (record_id,))
-    for name, value in nls.to_values(records[0]).items():
+    for name, value in to_values(records).items():
         if not _empty(value) and _empty(result.values.get(name)):
             result.values[name] = value
             result.sources[name] = record_id
@@ -193,10 +198,11 @@ def match_existing(conn: sqlite3.Connection, values: dict) -> dict:
 
 
 def lookup(conn: sqlite3.Connection, isbn13: str, client: httpx.Client | None = None,
-           refresh: bool = False, nls_isbn=None) -> LookupResult:
+           refresh: bool = False, nls_isbn=None, porbase_isbn=None) -> LookupResult:
     """Look up one ISBN. Fills each field from the first service that has it.
 
-    nls_isbn: a function isbn13 -> MARC records (nls.by_isbn), or None to skip NLS.
+    nls_isbn / porbase_isbn: functions isbn13 -> MARC records (nls.by_isbn, porbase.by_isbn),
+    or None to skip that catalogue. PORBASE is only asked for Portuguese ISBNs.
     """
     result = LookupResult()
     own_client = client is None
@@ -223,8 +229,15 @@ def lookup(conn: sqlite3.Connection, isbn13: str, client: httpx.Client | None = 
                 if value not in (None, "", []) and result.values.get(name) in (None, "", []):
                     result.values[name] = value
                     result.sources[name] = record_id
+        from shelfmark.core import nls, porbase
+        # Portuguese ISBNs: the Portuguese union catalogue first. Several printings can share
+        # one ISBN there, so only what all its records agree on is used.
+        if porbase_isbn is not None and porbase.is_portuguese(isbn13):
+            _ask_catalogue(conn, "porbase", porbase.SERVER, isbn13, porbase_isbn, porbase.merge_agreeing,
+                           refresh, result)
         if nls_isbn is not None and any(_empty(result.values.get(f)) for f in FIELDS):
-            _ask_nls(conn, isbn13, nls_isbn, refresh, result)
+            _ask_catalogue(conn, "nls", nls.SERVER, isbn13, nls_isbn, lambda rs: nls.to_values(rs[0]),
+                           refresh, result)
     finally:
         if own_client:
             client.close()

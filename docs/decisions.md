@@ -160,6 +160,20 @@ separator for lists, and an Excel-friendly option (a byte-order mark, so accents
 The last choices are remembered in the browser, not on the server: one device, no setup.
 Columns always come out in the form's order.
 
+### D25 – PORBASE for Portuguese books
+PORBASE, the Portuguese national union catalogue (National Library of Portugal and other
+Portuguese libraries), is open over Z39.50 (server list at zzz.porbase.org; data CC0).
+- ISBN lookup asks it for Portuguese ISBNs (978-972, 978-989), before NLS.
+- Portuguese publishers often keep one ISBN across printings ("edições"), so an ISBN can
+  return several records. Only fields that all of them agree on are filled; year, edition
+  and pages are left for me when they differ.
+- "Find work by title" asks PORBASE and NLS together; each result says which one it is from.
+- Records are UNIMARC (200 title, 205 edition, 210/214 publication, 215 pages, 225 series,
+  700-702 people with role codes). They arrive in Latin-1 although they say otherwise, so
+  records that are not valid UTF-8 are read as Latin-1. Portuguese titles keep sentence case.
+- SHELFMARK_NLS=off / SHELFMARK_PORBASE=off in .env switch a catalogue off (compose.yaml now
+  passes these into the container; before, SHELFMARK_NLS never reached it).
+
 ## Open questions
 
 ### Q3 – Labels
