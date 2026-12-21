@@ -195,6 +195,8 @@ Merging two people keeps the old name as another name too, so a typo or a varian
 lookup does not create the duplicate again. Nothing in the code lists names: the matching
 comes from Wikidata and from my own merges. If another person here has one of a linked
 person's names, their page offers a merge rather than merging silently.
+When the search does not find someone, their Wikidata ID can be typed in, or the page
+address pasted (https://www.wikidata.org/wiki/Q6691), on the linking and suggest pages.
 Works (the Odyssey = Odisseia) could be linked the same way later.
 
 ## Open questions

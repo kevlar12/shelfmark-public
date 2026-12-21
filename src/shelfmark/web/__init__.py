@@ -326,9 +326,12 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             flash("Wikidata is not available here.")
             return redirect(url_for("person_page", contributor_id=contributor_id))
         if request.method == "POST":
-            qid = request.form.get("qid", "").strip()
-            if not qid:
-                flash("Pick an entry first.")
+            typed = request.form.get("typed_id", "").strip()
+            qid = wikidata.parse_id(typed) if typed else request.form.get("qid", "").strip()
+            if typed and not qid:
+                flash(f"“{typed}” has no Wikidata ID in it (it looks like Q6691).")
+            elif not qid:
+                flash("Pick an entry, or enter its Wikidata ID.")
             else:
                 try:
                     kept = people.link(conn(), http, contributor_id, qid)
@@ -381,13 +384,20 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             return redirect(url_for("authors_index"))
         if request.method == "POST":
             linked = 0
-            for key, qid in request.form.items():
-                if key.startswith("qid_") and qid and qid != "skip":
-                    try:
-                        people.link(conn(), http, int(key[4:]), qid)
-                        linked += 1
-                    except (wikidata.WikiError, ValueError) as exc:
-                        flash(f"Could not link one person: {exc}.")
+            ids = [k[4:] for k in request.form if k.startswith("qid_")]
+            for person_id in ids:
+                typed = request.form.get(f"typed_{person_id}", "").strip()
+                qid = wikidata.parse_id(typed) if typed else request.form.get(f"qid_{person_id}")
+                if typed and not qid:
+                    flash(f"“{typed}” has no Wikidata ID in it (it looks like Q6691).")
+                    continue
+                if not qid or qid == "skip":
+                    continue
+                try:
+                    people.link(conn(), http, int(person_id), qid)
+                    linked += 1
+                except (wikidata.WikiError, ValueError) as exc:
+                    flash(f"Could not link one person: {exc}.")
             flash(f"Linked {linked} {'person' if linked == 1 else 'people'}.")
             return redirect(url_for("people_suggest") if people.unlinked_count(conn()) else url_for("authors_index"))
         return render_template("people_suggest.html", rows=people.suggest(conn(), http),
