@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_slot.html" import photo_slot %}
 {% from "_members.html" import member_picker %}
-{% block title %}{{ "Edit " ~ editing if editing else "New box set" }} · shelfmark{% endblock %}
+{% block title %}{{ "Edit " ~ editing if editing else "New box set" }} · ShelfMark{% endblock %}
 {% block content %}
 <h1>{{ "Edit box set " ~ editing if editing else "Check and complete the box set" }}</h1>
 {% for n in notes or [] %}<div class="note">{{ n }}</div>{% endfor %}

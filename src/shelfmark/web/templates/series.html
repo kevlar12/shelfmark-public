@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Series · shelfmark{% endblock %}
+{% block title %}Series · ShelfMark{% endblock %}
 {% block content %}
-<h1>Series <span class="muted">({{ series|length }})</span></h1>
-{% if not series %}<p class="muted">No series yet. Add one in a book's form.</p>{% endif %}
+<h1>Series <span class="muted">({{ total if q else series|length }})</span></h1>
+{% with shown=series|length, what="series" %}{% include "_list_search.html" %}{% endwith %}
+{% if not series %}<p class="muted">{{ "No series match." if q else "No series yet. Add one in a book's form." }}</p>{% endif %}
 <ul class="index">
   {% for s in series %}
   <li><a href="{{ url_for('library', series=s.name) }}">{{ s.name }}</a>

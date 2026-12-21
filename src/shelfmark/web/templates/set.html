@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_members.html" import member_picker %}
-{% block title %}{{ box.title }} · shelfmark{% endblock %}
+{% block title %}{{ box.title }} · ShelfMark{% endblock %}
 {% block content %}
 <h1>{{ box.title }}{% if box.subtitle %}<br><span class="muted">{{ box.subtitle }}</span>{% endif %}</h1>
 <p class="muted">Box set · {{ box.books|length }} book{{ "s" if box.books|length != 1 }}</p>
