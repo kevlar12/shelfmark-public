@@ -1,0 +1,6 @@
+{# A search box for one list page. Needs: q, total (set only when searching), shown, what. #}
+<form method="get" class="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search {{ what }}…" aria-label="Search {{ what }}" autocomplete="off">
+  <button type="submit" class="secondary">Search</button>
+</form>
+{% if q %}<p class="filter">“{{ q }}”: {{ shown }} of {{ total }} <a href="?" aria-label="Clear search">✕</a></p>{% endif %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ book.title }} · shelfmark{% endblock %}
+{% block title %}{{ book.title }} · ShelfMark{% endblock %}
 {% block content %}
 <h1>{{ book.title }}{% if book.subtitle %}<br><span class="muted">{{ book.subtitle }}</span>{% endif %}</h1>
 {% macro people_links(names) %}{% for n in names %}<a class="plain" href="{{ url_for('person_find', name=n) }}">{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Edit {{ books|length }} books · shelfmark{% endblock %}
+{% block title %}Edit {{ books|length }} books · ShelfMark{% endblock %}
 {% block content %}
 {% macro keep() %}<option value="">(leave as it is)</option>{% endmacro %}
 <h1>Edit {{ books|length }} book{{ "s" if books|length != 1 }}</h1>

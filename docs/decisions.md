@@ -210,3 +210,11 @@ Start in the database. Revisit if the file grows too large.
 ### Q8 – Backup details
 How many dated database snapshots to keep on the USB drive?
 Should deleted photos also be deleted on the drive? The script never deletes on the drive.
+
+## D27 Searching the Series, Authors and Box sets pages
+
+Each list page has its own search box (`?q=`), matched in Python with the same accent and
+case folding as the library search, every word required. Authors also match their other
+names (so "Homer" finds Homero); box sets match title, code and location. The lists are a
+few hundred rows at most, so filtering after the query is simpler than more SQL.
+The header reads "ShelfMark"; the repository, package and container keep the lowercase name.

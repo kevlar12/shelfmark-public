@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from shelfmark.config import Paths
+from shelfmark.core import db
 from shelfmark.core import photos as photo_tools
 
 # Form fields, grouped by the table they live in.
@@ -478,19 +479,28 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
     return [dict(r) for r in rows]
 
 
-def list_series(conn: sqlite3.Connection) -> list[dict]:
-    """Every series, with how many of my copies belong to it."""
+def matches(query: str | None, *texts) -> bool:
+    """True if every word of the query is in the texts, ignoring case and accents.
+    An empty query matches everything."""
+    words = db.fold(query or "").split()
+    haystack = db.fold(" ".join(t for t in texts if t))
+    return all(w in haystack for w in words)
+
+
+def list_series(conn: sqlite3.Connection, q: str | None = None) -> list[dict]:
+    """Every series, with how many of my copies belong to it; only those matching q if given."""
     rows = conn.execute(
         "SELECT s.series_id, s.name, s.kind, count(DISTINCT c.copy_id) AS copies FROM series s "
         "JOIN series_entry se USING (series_id) "
         "JOIN edition e ON e.edition_id = se.edition_id OR e.work_id = se.work_id "
         "JOIN copy c ON c.edition_id = e.edition_id "
         "GROUP BY s.series_id ORDER BY fold(s.name)").fetchall()
-    return [dict(r) for r in rows]
+    return [dict(r) for r in rows if matches(q, r["name"])]
 
 
-def list_authors(conn: sqlite3.Connection) -> list[dict]:
-    """Every author, with how many copies, sorted by surname or by their 'sort as' value."""
+def list_authors(conn: sqlite3.Connection, q: str | None = None) -> list[dict]:
+    """Every author, with how many copies, sorted by surname or by their 'sort as' value.
+    With q, only those whose name or one of their other names matches."""
     rows = conn.execute(
         "SELECT p.contributor_id, p.name, p.sort_name, p.wikidata_id, count(DISTINCT c.copy_id) AS copies "
         "FROM contributor p "
@@ -499,7 +509,12 @@ def list_authors(conn: sqlite3.Connection) -> list[dict]:
         "JOIN copy c ON c.edition_id = e.edition_id "
         "WHERE wc.role = 'author' GROUP BY p.contributor_id "
         "ORDER BY name_sort_key(p.name, p.sort_name)").fetchall()
-    return [dict(r) for r in rows]
+    if not (q or "").strip():
+        return [dict(r) for r in rows]
+    others: dict[int, list[str]] = {}
+    for cid, name in conn.execute("SELECT contributor_id, name FROM contributor_name"):
+        others.setdefault(cid, []).append(name)
+    return [dict(r) for r in rows if matches(q, r["name"], *others.get(r["contributor_id"], []))]
 
 
 def get_contributor(conn: sqlite3.Connection, contributor_id: int) -> dict | None:
@@ -875,9 +890,10 @@ def load_set(conn: sqlite3.Connection, set_code: str) -> dict | None:
     return box
 
 
-def list_sets(conn: sqlite3.Connection) -> list[dict]:
+def list_sets(conn: sqlite3.Connection, q: str | None = None) -> list[dict]:
+    """Every box set; with q, those whose title, code or location matches."""
     rows = conn.execute(
         "SELECT b.set_code, b.title, b.location, count(c.copy_id) AS books, "
         "(SELECT path FROM image i WHERE i.set_id = b.set_id AND i.view = 'front') AS front "
         "FROM box_set b LEFT JOIN copy c USING (set_id) GROUP BY b.set_id ORDER BY fold(b.title)").fetchall()
-    return [dict(r) for r in rows]
+    return [dict(r) for r in rows if matches(q, r["title"], r["set_code"], r["location"])]

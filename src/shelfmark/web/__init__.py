@@ -231,7 +231,9 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
 
     @app.get("/series")
     def series_index():
-        return render_template("series.html", series=catalogue.list_series(conn()))
+        q = request.args.get("q", "").strip()
+        return render_template("series.html", series=catalogue.list_series(conn(), q), q=q,
+                               total=len(catalogue.list_series(conn())) if q else None)
 
     @app.route("/series/<int:series_id>/edit", methods=["GET", "POST"])
     def series_edit(series_id):
@@ -405,7 +407,9 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
 
     @app.get("/authors")
     def authors_index():
-        return render_template("authors.html", authors=catalogue.list_authors(conn()))
+        q = request.args.get("q", "").strip()
+        return render_template("authors.html", authors=catalogue.list_authors(conn(), q), q=q,
+                               total=len(catalogue.list_authors(conn())) if q else None)
 
     @app.route("/authors/<int:contributor_id>/edit", methods=["GET", "POST"])
     def author_edit(contributor_id):
@@ -655,7 +659,9 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
 
     @app.get("/sets")
     def sets_index():
-        return render_template("sets.html", sets=catalogue.list_sets(conn()))
+        q = request.args.get("q", "").strip()
+        return render_template("sets.html", sets=catalogue.list_sets(conn(), q), q=q,
+                               total=len(catalogue.list_sets(conn())) if q else None)
 
     @app.get("/set/<code>")
     def set_page(code):

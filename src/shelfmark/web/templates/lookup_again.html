@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Look up again · shelfmark{% endblock %}
+{% block title %}Look up again · ShelfMark{% endblock %}
 {% macro show(value) %}{% if value is string or value is number %}{{ value }}{% elif value %}{{ value|join(", ") }}{% else %}<span class="muted">(empty)</span>{% endif %}{% endmacro %}
 {% block content %}
 <h1>Look up again</h1>

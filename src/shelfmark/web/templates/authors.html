@@ -1,7 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Authors · shelfmark{% endblock %}
+{% block title %}Authors · ShelfMark{% endblock %}
 {% block content %}
-<h1>Authors <span class="muted">({{ authors|length }})</span></h1>
+<h1>Authors <span class="muted">({{ total if q else authors|length }})</span></h1>
+{% with shown=authors|length, what="authors" %}{% include "_list_search.html" %}{% endwith %}
+{% if q and not authors %}<p class="muted">No authors match.</p>{% endif %}
 <p class="muted"><a href="{{ url_for('people_suggest') }}">Link people to Wikidata</a> for bios and their names in other languages.</p>
 <ul class="index">
   {% for a in authors %}
