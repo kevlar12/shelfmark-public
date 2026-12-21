@@ -14,15 +14,23 @@
 
   <h2>My copies</h2>
   <div class="row">
-    <div><label for="location">Location</label><input id="location" name="location" data-suggest="locations" autocomplete="off"></div>
+    <div><label for="place">Place</label><input id="place" name="place" data-suggest="places" autocomplete="off"></div>
+    <div><label for="location">Shelf or room</label><input id="location" name="location" data-suggest="locations" autocomplete="off"></div>
     <div><label for="status">Status</label>
       <select id="status" name="status">{{ keep() }}{% for s in statuses %}<option value="{{ s }}">{{ s|label }}</option>{% endfor %}</select></div>
     <div><label for="condition">Condition</label>
       <select id="condition" name="condition">{{ keep() }}{% for c in conditions %}<option value="{{ c }}">{{ c|label }}</option>{% endfor %}</select></div>
     <div><label for="acquired_from">Bought from</label><input id="acquired_from" name="acquired_from" autocomplete="off"></div>
     <div><label for="acquired_date">When (e.g. 2021 or 2021-04)</label><input id="acquired_date" name="acquired_date" autocomplete="off"></div>
+    <div><label for="read">Read</label>
+      <select id="read" name="read">{{ keep() }}<option value="yes">Read</option><option value="no">Not read</option></select></div>
   </div>
-  <p class="muted">Books in a box set use the set's location; change it on the set's page.</p>
+  <div class="row">
+    <div><label for="lent_to">Lend to</label><input id="lent_to" name="lent_to" data-suggest="borrowers" autocomplete="off"></div>
+    <div><label for="lent_since">Since (optional)</label><input id="lent_since" name="lent_since" autocomplete="off"></div>
+  </div>
+  <p class="muted">A name in "Lend to" marks the books as lent. To mark them returned, set the status to owned.
+  Books in a box set use the set's place and shelf; change those on the set's page.</p>
 
   <h2>Edition</h2>
   <div class="row">

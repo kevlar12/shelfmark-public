@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import shutil
 import sqlite3
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 
 from shelfmark.config import Paths
@@ -23,7 +23,7 @@ WORK_FIELDS = ("original_title", "original_language", "first_published_year")
 EDITION_FIELDS = ("isbn13", "title", "subtitle", "publisher", "imprint", "publication_year",
                   "language", "format", "pages", "edition_statement", "printing", "about")
 COPY_FIELDS = ("status", "condition", "signed", "acquired_date", "acquired_from",
-               "price_paid", "currency", "location", "notes")
+               "price_paid", "currency", "place", "location", "notes", "lent_to", "lent_since", "read")
 
 
 @dataclass
@@ -67,8 +67,12 @@ class BookInput:
     acquired_from: str | None = None
     price_paid: float | None = None
     currency: str | None = "GBP"
-    location: str | None = None
+    place: str | None = None                  # e.g. 'Glasgow', 'Coimbra'
+    location: str | None = None               # the shelf or room within the place
     notes: str | None = None
+    lent_to: str | None = None                # kept only while status is 'lent'
+    lent_since: str | None = None
+    read: bool = False
     # how the ISBN was obtained: 'barcode', 'typed' or 'none'
     isbn_method: str = "none"
 
@@ -199,6 +203,18 @@ def language_name(code: str | None) -> str:
     return LANGUAGE_NAMES.get(synopsis_key(code), code or "")
 
 
+def tidy_loan(book: BookInput, was: str | None = None) -> BookInput:
+    """A borrower means the book is lent; a book that isn't lent has no borrower or date.
+
+    `was` is the status before an edit: changing it from 'lent' to 'owned' is a return,
+    even if the borrower's name is still in the form."""
+    if (book.lent_to or "").strip() and book.status == "owned" and was != "lent":
+        book = replace(book, status="lent")
+    if book.status != "lent":
+        book = replace(book, lent_to=None, lent_since=None)
+    return book
+
+
 def get_synopsis(conn, work_id: int, language: str | None) -> str | None:
     row = conn.execute("SELECT text FROM work_synopsis WHERE work_id = ? AND language = ?",
                        (work_id, synopsis_key(language))).fetchone()
@@ -306,6 +322,7 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
     """
     if not book.title or not book.title.strip():
         raise ValueError("A title is required.")
+    book = tidy_loan(book)
     uploads, sources = uploads or {}, sources or {}
     written: list[Path] = []
     try:
@@ -377,6 +394,7 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
     if row is None:
         raise KeyError(copy_code)
     copy_id, edition_id, work_id = row
+    book = tidy_loan(book, conn.execute("SELECT status FROM copy WHERE copy_id = ?", (copy_id,)).fetchone()[0])
     sources = sources or {}
     before = {
         "edition": dict(conn.execute(f"SELECT {', '.join(EDITION_FIELDS)} FROM edition WHERE edition_id = ?",
@@ -446,14 +464,15 @@ def load_book(conn: sqlite3.Connection, copy_code: str) -> dict | None:
             (book["work_id"], book["edition_id"], kind)).fetchone()
         book[f"{prefix}_series"], book[f"{prefix}_number"] = row or (None, None)
     in_set = conn.execute(
-        "SELECT b.set_code, b.title, b.location, c.set_position, "
+        "SELECT b.set_code, b.title, b.location, b.place, c.set_position, "
         "(SELECT count(*) FROM copy x WHERE x.set_id = b.set_id) "
         "FROM copy c JOIN box_set b USING (set_id) WHERE c.copy_id = ?", (book["copy_id"],)).fetchone()
-    book["set_code"], book["set_title"], set_location, book["set_position"], book["set_size"] = \
-        in_set or (None, None, None, None, 0)
-    if in_set and set_location:
-        book["location"] = set_location          # the set's location is the book's location
+    book["set_code"], book["set_title"], set_location, set_place, book["set_position"], book["set_size"] = \
+        in_set or (None, None, None, None, None, 0)
+    if in_set and (set_location or set_place):    # the set's place and location are the book's
+        book["location"], book["place"] = set_location, set_place
     book["signed"] = bool(book["signed"])
+    book["read"] = bool(book["read"])
     book["photos"] = {r[0]: r[1] for r in conn.execute(
         "SELECT view, path FROM image WHERE copy_id = ?", (book["copy_id"],))}
     book["synopsis"] = get_synopsis(conn, book["work_id"], book["language"])
@@ -475,7 +494,14 @@ _SERIES = ("SELECT {col} FROM series_entry se JOIN series s USING (series_id) "
            "WHERE se.work_id = e.work_id OR se.edition_id = e.edition_id "
            "ORDER BY s.kind = 'publisher' LIMIT 1")
 # A book in a box set is wherever the set is.
-_LOCATION = "coalesce((SELECT b.location FROM box_set b WHERE b.set_id = c.set_id), c.location)"
+_LOCATION = ("CASE WHEN c.set_id IS NOT NULL AND EXISTS (SELECT 1 FROM box_set b WHERE b.set_id = c.set_id "
+             "AND (b.location IS NOT NULL OR b.place IS NOT NULL)) "
+             "THEN (SELECT b.{col} FROM box_set b WHERE b.set_id = c.set_id) ELSE c.{col} END")
+_SHELF, _PLACE = _LOCATION.format(col="location"), _LOCATION.format(col="place")
+# The library's filters, in the order they are shown; `show` is one of SHOW.
+LIST_FILTERS = ("q", "author", "series", "place", "location", "show")
+SHOW = {"unread": "c.read = 0", "read": "c.read = 1", "lent": "c.status = 'lent'",
+        "gone": "c.status = 'gone'", "owned": "c.status = 'owned'"}
 SORTS = {
     "recent": "c.copy_id DESC",
     "title": "fold(e.title), c.copy_id",
@@ -489,7 +515,7 @@ SORTS = {
 
 def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | None = None,
                series: str | None = None, location: str | None = None,
-               sort: str = "recent") -> list[dict]:
+               sort: str = "recent", place: str | None = None, show: str | None = None) -> list[dict]:
     """Copies for the library page, optionally searched and filtered.
 
     q        – words to find in title, subtitle, author, series, publisher or ISBN
@@ -519,9 +545,14 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
         where.append("EXISTS (SELECT 1 FROM series_entry se JOIN series s USING (series_id) "
                      "WHERE (se.work_id = e.work_id OR se.edition_id = e.edition_id) AND s.name = ?)")
         params.append(series)
+    if place:
+        where.append(f"{_PLACE} = ?")
+        params.append(place)
     if location:
-        where.append(f"{_LOCATION} = ?")
+        where.append(f"{_SHELF} = ?")
         params.append(location)
+    if show in SHOW:
+        where.append(SHOW[show])
 
     order = SORTS.get(sort, SORTS["recent"])
     if series:
@@ -532,7 +563,8 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
         params += [series, series]
 
     rows = conn.execute(
-        f"SELECT c.copy_code, e.title, e.publisher, e.publication_year, e.isbn13, {_LOCATION} AS location, "
+        f"SELECT c.copy_code, e.title, e.publisher, e.publication_year, e.isbn13, {_SHELF} AS location, "
+        f"{_PLACE} AS place, c.status, c.lent_to, c.read, "
         f"{_AUTHORS} AS authors, "
         f"({_SERIES.format(col='s.name')}) AS series_name, "
         f"({_SERIES.format(col='se.position_label')}) AS series_position, "
@@ -698,7 +730,8 @@ def edit_series(conn: sqlite3.Connection, series_id: int, name: str, kind: str) 
 
 BATCH_STATUSES = ("owned", "lent", "gone")
 BATCH_CONDITIONS = ("fine", "very_good", "good", "fair", "poor")
-BATCH_COPY_FIELDS = ("location", "status", "condition", "acquired_from", "acquired_date")
+BATCH_COPY_FIELDS = ("place", "location", "status", "condition", "acquired_from", "acquired_date",
+                     "lent_to", "lent_since")
 BATCH_EDITION_FIELDS = ("publisher", "imprint", "publication_year", "language", "format", "edition_statement")
 # role -> (link table, key column): authors belong to the work, the others to the edition
 PEOPLE_ROLES = {"author": ("work_contributor", "work_id"),
@@ -710,8 +743,12 @@ PEOPLE_ROLES = {"author": ("work_contributor", "work_id"),
 class BatchChange:
     """What to change on several copies at once. None (or empty) means leave as it is."""
     # my copies
+    place: str | None = None
     location: str | None = None
     status: str | None = None
+    lent_to: str | None = None
+    lent_since: str | None = None
+    read: str | None = None                   # 'yes' or 'no'
     condition: str | None = None
     acquired_from: str | None = None
     acquired_date: str | None = None
@@ -735,7 +772,8 @@ class BatchChange:
     remove_from_set: bool = False
 
     def is_empty(self) -> bool:
-        return not any(getattr(self, n) for n in BATCH_COPY_FIELDS + BATCH_EDITION_FIELDS + (
+        return not any(getattr(self, n) for n in BATCH_COPY_FIELDS + BATCH_EDITION_FIELDS + ("read",
+
             "people_add", "people_remove", "series_name", "remove_from_series", "set_code", "remove_from_set"))
 
 
@@ -788,7 +826,15 @@ def batch_update(conn: sqlite3.Connection, copy_codes: list[str], change: BatchC
         set_id = find_set(conn, change.set_code)
         if set_id is None:
             raise ValueError(f"No box set called {change.set_code}.")
+    if change.read not in (None, "yes", "no"):
+        raise ValueError(f"Read must be yes or no, not {change.read}")
     copy_changes = {n: getattr(change, n) for n in BATCH_COPY_FIELDS if getattr(change, n)}
+    if change.lent_to and not change.status:
+        copy_changes["status"] = "lent"            # lending: a borrower means lent
+    if copy_changes.get("status") in ("owned", "gone"):
+        copy_changes.update(lent_to=None, lent_since=None)     # returned (or gone): no borrower
+    if change.read:
+        copy_changes["read"] = int(change.read == "yes")
     edition_changes = {n: getattr(change, n) for n in BATCH_EDITION_FIELDS if getattr(change, n)}
     q = ",".join("?" * len(copy_codes))
     rows = conn.execute(f"SELECT c.copy_id, e.edition_id, e.work_id FROM copy c "
@@ -829,7 +875,7 @@ def batch_update(conn: sqlite3.Connection, copy_codes: list[str], change: BatchC
 
 # ---------------------------------------------------------------- box sets
 
-SET_FIELDS = ("title", "subtitle", "isbn13", "publisher", "publication_year", "location", "notes")
+SET_FIELDS = ("title", "subtitle", "isbn13", "publisher", "publication_year", "place", "location", "notes")
 
 
 @dataclass
@@ -840,6 +886,7 @@ class SetInput:
     isbn13: str | None = None
     publisher: str | None = None
     publication_year: int | None = None
+    place: str | None = None
     location: str | None = None
     notes: str | None = None
 
@@ -893,8 +940,9 @@ def delete_set(conn: sqlite3.Connection, paths: Paths, set_code: str) -> None:
     set_id = _set_id(conn, set_code)
     with conn:
         # Books keep the set's location, so they don't seem to vanish from their shelf.
-        conn.execute("UPDATE copy SET location = coalesce((SELECT location FROM box_set WHERE set_id = ?), location), "
-                     "set_id = NULL, set_position = NULL WHERE set_id = ?", (set_id, set_id))
+        conn.execute("UPDATE copy SET place = coalesce((SELECT place FROM box_set WHERE set_id = ?), place), "
+                     "location = coalesce((SELECT location FROM box_set WHERE set_id = ?), location), "
+                     "set_id = NULL, set_position = NULL WHERE set_id = ?", (set_id, set_id, set_id))
         conn.execute("DELETE FROM image WHERE set_id = ?", (set_id,))
         conn.execute("DELETE FROM box_set WHERE set_id = ?", (set_id,))
     shutil.rmtree(paths.images / set_code, ignore_errors=True)
@@ -923,9 +971,10 @@ def detach_from_set(conn: sqlite3.Connection, set_code: str, copy_code: str) -> 
     """Take one book out of a set. It keeps the set's location."""
     set_id = _set_id(conn, set_code)
     with conn:
-        conn.execute("UPDATE copy SET location = coalesce((SELECT location FROM box_set WHERE set_id = ?), location), "
+        conn.execute("UPDATE copy SET place = coalesce((SELECT place FROM box_set WHERE set_id = ?), place), "
+                     "location = coalesce((SELECT location FROM box_set WHERE set_id = ?), location), "
                      "set_id = NULL, set_position = NULL WHERE set_id = ? AND copy_code = ?",
-                     (set_id, set_id, copy_code))
+                     (set_id, set_id, set_id, copy_code))
 
 
 def reorder_set(conn: sqlite3.Connection, set_code: str, positions: dict[str, int]) -> None:
@@ -957,7 +1006,7 @@ def load_set(conn: sqlite3.Connection, set_code: str) -> dict | None:
 def list_sets(conn: sqlite3.Connection, q: str | None = None) -> list[dict]:
     """Every box set; with q, those whose title, code or location matches."""
     rows = conn.execute(
-        "SELECT b.set_code, b.title, b.location, count(c.copy_id) AS books, "
+        "SELECT b.set_code, b.title, b.place, b.location, count(c.copy_id) AS books, "
         "(SELECT path FROM image i WHERE i.set_id = b.set_id AND i.view = 'front') AS front "
         "FROM box_set b LEFT JOIN copy c USING (set_id) GROUP BY b.set_id ORDER BY fold(b.title)").fetchall()
-    return [dict(r) for r in rows if matches(q, r["title"], r["set_code"], r["location"])]
+    return [dict(r) for r in rows if matches(q, r["title"], r["set_code"], r["place"], r["location"])]

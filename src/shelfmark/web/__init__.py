@@ -36,6 +36,7 @@ PENDING_MAX_AGE = 24 * 3600      # seconds; unfinished additions are cleared aft
 CONDITIONS = ["fine", "very_good", "good", "fair", "poor"]
 FORMATS = ["paperback", "trade_paperback", "mass_market", "hardback", "other"]
 STATUSES = ["owned", "lent", "gone"]
+SHOW_LABELS = {"unread": "Unread", "read": "Read", "lent": "On loan", "gone": "Gone", "owned": "At home"}
 LIST_FIELDS = ("authors", "translators", "illustrators")
 INT_FIELDS = ("first_published_year", "publication_year", "pages", "set_position")
 LABELS = {"about": "About this edition", "isbn13": "ISBN", "very_good": "Very good", "mass_market": "Mass-market paperback",
@@ -134,6 +135,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             "books": [{"name": f"{r[1]} · {r[0]}", "code": r[0]} for r in conn().execute(
                 "SELECT c.copy_code, e.title FROM copy c JOIN edition e USING (edition_id) ORDER BY e.title")],
             "locations": q("SELECT location FROM copy UNION SELECT location FROM box_set ORDER BY 1"),
+            "places": q("SELECT place FROM copy UNION SELECT place FROM box_set ORDER BY 1"),
+            "borrowers": q("SELECT DISTINCT lent_to FROM copy ORDER BY 1"),
             "publishers": q("SELECT DISTINCT publisher FROM edition ORDER BY publisher"),
             "people": q("SELECT DISTINCT name FROM contributor ORDER BY name"),
         }
@@ -163,8 +166,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         for name in catalogue.BookInput.__dataclass_fields__:
             if name in LIST_FIELDS:
                 data[name] = [line.strip() for line in form.get(name, "").splitlines() if line.strip()]
-            elif name == "signed":
-                data[name] = form.get("signed") == "on"
+            elif name in ("signed", "read"):
+                data[name] = form.get(name) == "on"
             else:
                 value = form.get(name, "").strip()
                 if value == "":
@@ -205,7 +208,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
                                   isbn13=clean_isbn(form.get("isbn13", "")) if get("isbn13") else None,
                                   publisher=get("publisher"),
                                   publication_year=int(year) if year and year.isdigit() else None,
-                                  location=get("location"), notes=get("notes"))
+                                  place=get("place"), location=get("location"), notes=get("notes"))
 
     def render_set_form(box: dict, **extra):
         return render_template("set_form.html", box=box, views=VIEWS, hints=suggestions(), **extra)
@@ -218,7 +221,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
 
     @app.get("/")
     def library():
-        filters = {k: request.args.get(k, "").strip() or None for k in ("q", "author", "series", "location")}
+        filters = {k: request.args.get(k, "").strip() or None for k in catalogue.LIST_FILTERS}
         sort = request.args.get("sort", "recent")
         books = catalogue.list_books(conn(), sort=sort, **filters)
         total = conn().execute("SELECT count(*) FROM copy").fetchone()[0]
@@ -228,7 +231,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         export_url = url_for("export_page", sort=sort, **{k: v for k, v in filters.items() if v})
         context = {"sort": sort, **{k: v for k, v in filters.items() if v}}
         return render_template("library.html", books=books, total=total, filters=filters, context=context,
-                               remove=remove, sort=sort, sorts=list(catalogue.SORTS), export_url=export_url,
+                               remove=remove, sort=sort, sorts=list(catalogue.SORTS), export_url=export_url, shows=SHOW_LABELS,
                                blurbs_waiting=blurbs.maybe_count(conn()))
 
     @app.route("/blurbs", methods=["GET", "POST"])
@@ -282,7 +285,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             f = lambda k: request.form.get(k, "").strip() or None
             year = f("publication_year")
             change = catalogue.BatchChange(
-                **{n: f(n) for n in catalogue.BATCH_COPY_FIELDS},
+                **{n: f(n) for n in catalogue.BATCH_COPY_FIELDS}, read=f("read"),
                 **{n: f(n) for n in catalogue.BATCH_EDITION_FIELDS if n != "publication_year"},
                 publication_year=int(year) if year and year.isdigit() else None,
                 people_role=request.form.get("people_role", "author"),
@@ -551,7 +554,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
 
     # ------------------------------------------------------------ export
 
-    FILTERS = ("q", "author", "series", "location")
+    FILTERS = catalogue.LIST_FILTERS
 
     def export_selection() -> tuple[list[str], dict]:
         """The books to export: a selection (code=…) or the library's current filters.
@@ -745,7 +748,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
     # Book pages remember the list they were opened from (as query parameters), so the
     # arrows move through that same list: the library with its sort and filters, a box set
     # in set order, or one of a person's lists (books, translated, illustrated).
-    LIST_KEYS = ("sort", "q", "author", "series", "location")
+    LIST_KEYS = ("sort", *catalogue.LIST_FILTERS)
 
     def book_list() -> tuple[list[str], dict, str, str]:
         """(copy codes in order, the context to keep in links, where 'back' goes, its name)."""
@@ -765,7 +768,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         context = {k: args[k] for k in LIST_KEYS if args.get(k)}
         filters = {k: v for k, v in context.items() if k != "sort"}
         books = catalogue.list_books(conn(), sort=context.get("sort", "recent"), **filters)
-        name = filters.get("series") or filters.get("author") or filters.get("location") or \
+        name = filters.get("series") or filters.get("author") or filters.get("location") or filters.get("place") or \
+            SHOW_LABELS.get(filters.get("show")) or \
             (f"“{filters['q']}”" if filters.get("q") else "Library")
         return [b["copy_code"] for b in books], context, url_for("library", **context), name
 

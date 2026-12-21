@@ -242,3 +242,14 @@ you were looking at, and "back" returns to that list. Opened from anywhere else,
 book browses the whole library, newest first. Arrow keys and sideways swipes work too.
 Photos open in a viewer on the page (book and box set pages), one at a time, with
 arrows, keys and swipes, rather than as bare image files.
+
+## D30 Place and shelf, loans, and a read flag
+
+Books live in two countries, so where a book is has two levels: place (Glasgow, Coimbra)
+and shelf or room (the existing location values, unchanged). Each can be filtered alone.
+A box set's place and shelf apply to its books, as its location did before.
+Loans record who has the book and, optionally, since when (some loans are years old).
+Typing a borrower marks a copy lent; changing the status from lent back to owned is a
+return and clears the borrower, even if the name is still in the form. The book keeps its
+place and shelf: where it comes back to. Read is a yes/no flag on the copy; Goodreads
+stays the reading log. The library's "Show" menu filters unread, read, on loan, gone or at home.

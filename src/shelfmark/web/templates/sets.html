@@ -10,7 +10,7 @@
   <a class="card" href="{{ url_for('set_page', code=s.set_code) }}">
     {% if s.front %}<img src="{{ url_for('image', name=s.front|thumb) }}" alt="" loading="lazy">{% else %}<div class="noimg"></div>{% endif %}
     <div class="t">{{ s.title }}</div>
-    <div class="a">{{ s.books }} book{{ "s" if s.books != 1 }} · {{ s.set_code }}{% if s.location %} · {{ s.location }}{% endif %}</div>
+    <div class="a">{{ s.books }} book{{ "s" if s.books != 1 }} · {{ s.set_code }}{% if s.place or s.location %} · {{ [s.place, s.location]|select|join(" › ") }}{% endif %}</div>
   </a>
   {% endfor %}
 </div>
