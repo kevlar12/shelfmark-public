@@ -118,6 +118,10 @@ patch file, tested beforehand on a copy of my code. I read it, applied it, ran t
 and committed it. So every commit here was made by me, and I know what is in each one.
 [docs/decisions.md](docs/decisions.md) records each decision and its reasons, as it happened.
 
+## Contributions
+
+This is a personal project. Issues are welcome, but I am not accepting pull requests.
+
 ## Licence
 
 Released under the [MIT Licence](LICENSE). Copyright © 2026 Kevlar12.
