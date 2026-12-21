@@ -218,3 +218,17 @@ case folding as the library search, every word required. Authors also match thei
 names (so "Homer" finds Homero); box sets match title, code and location. The lists are a
 few hundred rows at most, so filtering after the query is simpler than more SQL.
 The header reads "ShelfMark"; the repository, package and container keep the lowercase name.
+
+## D28 Synopsis per work and language; About this edition per edition
+
+What a book is about is the same for every edition, but two editions of one work can be
+very different things (Lourenço's scholarly Odisseia and Pope's illustrated Odyssey). So:
+- `work_synopsis` holds one synopsis per work and language (the edition's language code,
+  or 'und'), with its source. The edit form shows the one in the edition's language.
+- `edition.about` holds what makes an edition distinct: translation, introduction,
+  illustrations, binding. It is an ordinary edition field (lookups, Look up again, export).
+A Google Books description comes from one ISBN and is usually that edition's blurb, so it
+fills About this edition. Using it as the synopsis is a choice: on the blurbs page, or with
+"Copy to synopsis" in the form. The blurbs page reads only stored lookup answers and never
+overwrites text that is already there. Open Library and Wikipedia descriptions may fill
+synopses later (the source column allows them).

@@ -21,7 +21,7 @@ from shelfmark.core import photos as photo_tools
 # Form fields, grouped by the table they live in.
 WORK_FIELDS = ("original_title", "original_language", "first_published_year")
 EDITION_FIELDS = ("isbn13", "title", "subtitle", "publisher", "imprint", "publication_year",
-                  "language", "format", "pages", "edition_statement", "printing")
+                  "language", "format", "pages", "edition_statement", "printing", "about")
 COPY_FIELDS = ("status", "condition", "signed", "acquired_date", "acquired_from",
                "price_paid", "currency", "location", "notes")
 
@@ -48,6 +48,9 @@ class BookInput:
     pages: int | None = None
     edition_statement: str | None = None
     printing: str | None = None
+    about: str | None = None                  # what makes this edition distinct
+    # what the book is about, in this edition's language (stored per work and language)
+    synopsis: str | None = None
     # series: at most one of each kind, both optional
     story_series: str | None = None           # e.g. 'The Lord of the Rings' (belongs to the work)
     story_number: str | None = None
@@ -181,6 +184,57 @@ def _record_provenance(conn, entity: str, entity_id: int, book: BookInput,
         )
 
 
+LANGUAGE_NAMES = {"eng": "English", "por": "Portuguese", "spa": "Spanish", "fra": "French",
+                  "deu": "German", "ita": "Italian", "nld": "Dutch", "jpn": "Japanese",
+                  "rus": "Russian", "lat": "Latin", "ell": "Greek", "grc": "Ancient Greek",
+                  "und": "No language set"}
+
+
+def synopsis_key(language: str | None) -> str:
+    """Where a synopsis is filed: the edition's language code, or 'und' if it has none."""
+    return (language or "").strip().lower() or "und"
+
+
+def language_name(code: str | None) -> str:
+    return LANGUAGE_NAMES.get(synopsis_key(code), code or "")
+
+
+def get_synopsis(conn, work_id: int, language: str | None) -> str | None:
+    row = conn.execute("SELECT text FROM work_synopsis WHERE work_id = ? AND language = ?",
+                       (work_id, synopsis_key(language))).fetchone()
+    return row[0] if row else None
+
+
+def set_synopsis(conn, work_id: int, language: str | None, text: str | None, source: str = "manual") -> bool:
+    """Write (or with empty text, remove) a work's synopsis in one language. True if it changed."""
+    key, text = synopsis_key(language), (text or "").strip() or None
+    if text == get_synopsis(conn, work_id, key):
+        return False
+    if text is None:
+        conn.execute("DELETE FROM work_synopsis WHERE work_id = ? AND language = ?", (work_id, key))
+    else:
+        conn.execute("INSERT INTO work_synopsis (work_id, language, text, source) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT (work_id, language) DO UPDATE SET text = excluded.text, "
+                     "source = excluded.source, updated_at = datetime('now')", (work_id, key, text, source))
+    return True
+
+
+def synopses(conn, work_id: int, first: str | None = None) -> list[dict]:
+    """All of a work's synopses, the one in language `first` at the top."""
+    rows = [dict(r) for r in conn.execute(
+        "SELECT language, text, source FROM work_synopsis WHERE work_id = ? ORDER BY language", (work_id,))]
+    for r in rows:
+        r["name"] = language_name(r["language"])
+    return sorted(rows, key=lambda r: r["language"] != synopsis_key(first))
+
+
+def _source_name(conn, record_id: int | None) -> str:
+    if record_id is None:
+        return "manual"
+    row = conn.execute("SELECT source FROM source_record WHERE record_id = ?", (record_id,)).fetchone()
+    return row[0] if row and row[0] in ("googlebooks", "openlibrary") else "manual"
+
+
 def _save_photos(conn, paths: Paths, owner_id: int, code: str,
                  uploads: dict[str, Upload], owner: str = "copy_id") -> list[Path]:
     """Write photos to disk and the image table. Returns the files written.
@@ -297,6 +351,9 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
                 (book.isbn13,)).lastrowid
             _record_provenance(conn, "edition", edition_id, book, EDITION_FIELDS, sources, manual_id)
             _record_provenance(conn, "work", work_id, book, WORK_FIELDS, sources, manual_id)
+            if (book.synopsis or "").strip():
+                set_synopsis(conn, work_id, book.language, book.synopsis,
+                             _source_name(conn, sources.get("synopsis")))
 
             written = _save_photos(conn, paths, copy_id, copy_code, uploads)
             prune_orphans(conn)
@@ -327,7 +384,12 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
         "work": dict(conn.execute(f"SELECT {', '.join(WORK_FIELDS)} FROM work WHERE work_id = ?",
                                   (work_id,)).fetchone()),
     }
+    old_language = before["edition"]["language"]
     with conn:
+        if synopsis_key(old_language) != synopsis_key(book.language) and \
+                (book.synopsis or "").strip() == (get_synopsis(conn, work_id, old_language) or ""):
+            set_synopsis(conn, work_id, old_language, None)      # moved to the new language below
+        set_synopsis(conn, work_id, book.language, book.synopsis, _source_name(conn, sources.get("synopsis")))
         conn.execute(f"UPDATE work SET title = ?, {', '.join(f'{n} = ?' for n in WORK_FIELDS)}, "
                      "updated_at = datetime('now') WHERE work_id = ?",
                      (book.title, *_values(book, WORK_FIELDS), work_id))
@@ -394,6 +456,8 @@ def load_book(conn: sqlite3.Connection, copy_code: str) -> dict | None:
     book["signed"] = bool(book["signed"])
     book["photos"] = {r[0]: r[1] for r in conn.execute(
         "SELECT view, path FROM image WHERE copy_id = ?", (book["copy_id"],))}
+    book["synopsis"] = get_synopsis(conn, book["work_id"], book["language"])
+    book["synopses"] = synopses(conn, book["work_id"], book["language"])
     return book
 
 

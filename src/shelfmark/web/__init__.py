@@ -22,7 +22,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
                    send_from_directory, url_for)
 
 from shelfmark.config import get_paths
-from shelfmark.core import catalogue, db, export, isbn as isbn_tools, people, refill, wikidata
+from shelfmark.core import blurbs, catalogue, db, export, isbn as isbn_tools, people, refill, wikidata
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core import porbase as porbase_module
@@ -38,7 +38,7 @@ FORMATS = ["paperback", "trade_paperback", "mass_market", "hardback", "other"]
 STATUSES = ["owned", "lent", "gone"]
 LIST_FIELDS = ("authors", "translators", "illustrators")
 INT_FIELDS = ("first_published_year", "publication_year", "pages", "set_position")
-LABELS = {"isbn13": "ISBN", "very_good": "Very good", "mass_market": "Mass-market paperback",
+LABELS = {"about": "About this edition", "isbn13": "ISBN", "very_good": "Very good", "mass_market": "Mass-market paperback",
           "trade_paperback": "Trade paperback"}
 VIEW_LABELS = {"imprint": "Imprint page", "barcode": "Barcode close-up"}
 
@@ -227,7 +227,23 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
                   for key, value in filters.items() if value}
         export_url = url_for("export_page", sort=sort, **{k: v for k, v in filters.items() if v})
         return render_template("library.html", books=books, total=total, filters=filters,
-                               remove=remove, sort=sort, sorts=list(catalogue.SORTS), export_url=export_url)
+                               remove=remove, sort=sort, sorts=list(catalogue.SORTS), export_url=export_url,
+                               blurbs_waiting=blurbs.maybe_count(conn()))
+
+    @app.route("/blurbs", methods=["GET", "POST"])
+    def blurbs_page():
+        """Publisher blurbs already stored from lookups, to save as About this edition or synopsis."""
+        if request.method == "POST":
+            choices: dict[int, set[str]] = {}
+            for key in request.form:
+                kind, _, edition_id = key.partition(":")
+                if kind in ("about", "synopsis") and edition_id.isdigit():
+                    choices.setdefault(int(edition_id), set()).add(kind)
+            abouts, synopses = blurbs.apply(conn(), choices)
+            flash(f"Saved {abouts} About text{'s' if abouts != 1 else ''} and "
+                  f"{synopses} synops{'es' if synopses != 1 else 'is'}." if abouts or synopses else "Nothing saved.")
+            return redirect(url_for("blurbs_page"))
+        return render_template("blurbs.html", found=blurbs.candidates(conn()))
 
     @app.get("/series")
     def series_index():
