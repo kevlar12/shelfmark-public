@@ -94,10 +94,10 @@ def test_by_isbn_query_and_filter(monkeypatch, memorial):
     calls = []
     other = printing("1ª ed", 2014)
     other["010"]["a"] = "978-972-0-00000-0"
-    monkeypatch.setattr(nls, "search", lambda pqf, limit=8, server=None, syntax="usmarc":
-                        calls.append((pqf, server, syntax)) or [memorial, other])
+    monkeypatch.setattr(nls, "search", lambda pqf, limit=8, server=None, syntax="usmarc", charset=None:
+                        calls.append((pqf, server, syntax, charset)) or [memorial, other])
     assert porbase.by_isbn(MEMORIAL) == [memorial]
-    assert calls == [(f"@attr 1=7 {MEMORIAL}", porbase.SERVER, "unimarc")]
+    assert calls == [(f"@attr 1=7 {MEMORIAL}", porbase.SERVER, "unimarc", "ISO5426")]
 
 
 def test_work_candidates_merge_editions(memorial):
@@ -115,6 +115,7 @@ def test_lookup_asks_porbase_for_portuguese_isbns(conn, memorial):
                     porbase_isbn=lambda i: asked.append(("porbase", i)) or [printing("1ª ed", 2014), memorial],
                     nls_isbn=lambda i: asked.append(("nls", i)) or [])
     assert asked[0] == ("porbase", MEMORIAL)
+    assert result.values["language"] == "por"
     assert result.values["title"] == "Memorial do convento" and result.values["pages"] == 399
     assert "publication_year" not in result.values and "edition_statement" not in result.values
     assert "porbase" in result.found_in
@@ -173,3 +174,69 @@ def test_find_work_one_catalogue_down(tmp_path, memorial):
 def test_character_codes_from_the_server_are_turned_back():
     r = printing("1U+00AA ed", 2026)
     assert porbase.to_values(r)["edition_statement"] == "1ª ed"
+
+
+# ---------------------------------------------------------------- ISO 5426, as PORBASE sends over Z39.50
+
+import os
+import shutil
+import stat
+import unicodedata
+
+
+def iso5426_record() -> bytes:
+    """A UNIMARC record in ISO 5426: 0xC2 is an acute accent placed before its letter (0xC2 'e' = é)."""
+    r = printing("64U+00AA ed", 2024)
+    data = r.as_marc().replace("José".encode(), b"Jos\xc2e")     # same length: 2 bytes each
+    return data[:9] + b" " + data[10:]                          # leader: not UTF-8
+
+
+@pytest.mark.skipif(not shutil.which("yaz-marcdump"), reason="yaz is not installed")
+def test_iso5426_converted_and_composed():
+    records = nls.read_records(nls.to_utf8(iso5426_record(), "ISO5426"))
+    v = porbase.to_values(records[0])
+    assert v["authors"] == ["José Saramago"] and v["edition_statement"] == "64ª ed"
+    assert v["authors"][0] == unicodedata.normalize("NFC", "José Saramago")     # one é, not e + accent
+
+
+@pytest.mark.skipif(not shutil.which("yaz-marcdump"), reason="yaz is not installed")
+def test_search_survives_records_that_are_not_utf8(tmp_path, monkeypatch):
+    """The crash seen on the server: yaz-client prints ISO 5426 bytes, which are not UTF-8."""
+    record = tmp_path / "record.mrc"
+    record.write_bytes(iso5426_record())
+    fake = tmp_path / "yaz-client"
+    fake.write_text(
+        "#!/bin/sh\n"
+        "cat > /dev/null\n"                                   # the commands sent on stdin
+        'printf "Connecting...OK.\\nNumber of hits: 1\\nJos\\302e Saramago\\n"\n'   # 0xC2 on stdout
+        f'cp "{record}" "$2"\n')                              # -m <file>: the saved records
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    found = porbase.by_isbn(MEMORIAL)
+    assert porbase.to_values(found[0])["authors"] == ["José Saramago"]
+
+
+
+def test_porbase_comes_before_google_for_portuguese_isbns(conn, memorial):
+    """Google Books once gave 'fra' for Memorial do convento; PORBASE's 'por' must win."""
+    import httpx
+    from test_lookup import fake_client as client_for
+    google = {"totalItems": 1, "items": [{"volumeInfo": {
+        "title": "Memorial do Convento", "language": "fr", "publishedDate": "2024", "pageCount": 400}}]}
+    result = lookup(conn, MEMORIAL, client=client_for({"openlibrary": {}, "googlebooks": google}),
+                    porbase_isbn=lambda i: [printing("1ª ed", 2014), memorial])
+    assert result.values["language"] == "por" and result.values["pages"] == 399
+    assert result.values["title"] == "Memorial do convento"
+    assert result.values["publication_year"] == 2024                     # from Google: PORBASE left it empty
+    assert result.found_in[0] == "porbase"
+
+
+def test_translation_original_title_from_note():
+    r = printing("1ª ed", 2024)
+    r["101"].add_subfield("c", "nno")
+    r.add_field(Field(tag="300", indicators=Indicators(" ", " "), subfields=[Subfield("a", "Tít. orig.: Morgon og kveld")]))
+    r.add_field(Field(tag="702", indicators=Indicators(" ", "1"),
+                      subfields=[Subfield("a", "Martins"), Subfield("b", "Liliete"), Subfield("4", "730")]))
+    v = porbase.to_values(r)
+    assert (v["original_language"], v["original_title"]) == ("nno", "Morgon og kveld")
+    assert v["translators"] == ["Liliete Martins"]
