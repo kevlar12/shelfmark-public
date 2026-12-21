@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ person.name }} · shelfmark{% endblock %}
+{% block content %}
+<h1>{{ person.name }}</h1>
+<p class="muted">
+  {% if person.born and person.died %}{{ person.born }} – {{ person.died }}{% elif person.born %}born {{ person.born }}{% elif person.died %}died {{ person.died }}{% endif %}
+  {% if person.description %}{{ " · " if person.born or person.died }}{{ person.description }}{% endif %}
+</p>
+{% if person.names_shown %}<p class="muted">Also: {{ person.names_shown|join(", ") }}</p>{% endif %}
+
+{% if person.bios %}
+<div class="bio">
+  {% if person.bios|length > 1 %}
+  <div class="tabs" role="tablist">
+    {% for lang in languages if lang in person.bios %}
+      <button type="button" role="tab" class="tab{{ ' on' if loop.first }}" data-lang="{{ lang }}"
+              aria-selected="{{ 'true' if loop.first else 'false' }}">{{ lang|upper }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% for lang in languages if lang in person.bios %}
+    {% set bio = person.bios[lang] %}
+    <div class="bio-text" data-lang="{{ lang }}" lang="{{ lang }}"{% if not loop.first %} hidden{% endif %}>
+      <p>{{ bio.extract }}</p>
+      <p class="muted">From <a href="{{ bio.url }}" rel="noopener" target="_blank">Wikipedia ({{ lang|upper }}): {{ bio.title }}</a></p>
+    </div>
+  {% endfor %}
+</div>
+<script>
+  document.querySelectorAll('.tabs .tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tabs .tab').forEach(function (t) {
+        t.classList.toggle('on', t === tab); t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+      document.querySelectorAll('.bio-text').forEach(function (b) { b.hidden = b.dataset.lang !== tab.dataset.lang; });
+    });
+  });
+</script>
+{% elif person.wikidata_id %}
+<p class="muted">Linked to Wikidata, but there is no Wikipedia article in {{ languages|map('upper')|join(" or ") }}.</p>
+{% endif %}
+
+{% if person.duplicates %}
+<div class="note">
+  {% for d in person.duplicates %}
+  <form method="post" action="{{ url_for('person_merge', contributor_id=person.contributor_id, other_id=d.contributor_id) }}" class="inline">
+    “<a href="{{ url_for('person_page', contributor_id=d.contributor_id) }}">{{ d.name }}</a>” is another name for {{ person.name }}.
+    <button type="submit" class="secondary small">Merge into {{ person.name }}</button>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% for role, label in [("author", "Books"), ("translator", "Translated"), ("illustrator", "Illustrated")] if role in person.books %}
+  <h2>{{ label }} <span class="muted">({{ person.books[role]|length }})</span></h2>
+  <ul class="members">
+    {% for b in person.books[role] %}
+    <li>{% if b.front %}<img src="{{ url_for('image', name=b.front|thumb) }}" alt="">{% else %}<span class="noimg"></span>{% endif %}
+      <span class="grow"><a href="{{ url_for('book_page', code=b.copy_code) }}">{{ b.title }}</a>
+        <span class="muted">{{ b.publication_year or "" }} · {{ b.copy_code }}</span></span></li>
+    {% endfor %}
+  </ul>
+{% endfor %}
+
+<div class="actions">
+  {% if person.wikidata_id %}
+    <a class="button secondary" href="https://www.wikidata.org/wiki/{{ person.wikidata_id }}" rel="noopener" target="_blank">Wikidata {{ person.wikidata_id }}</a>
+    {% if wiki_on %}<form method="post" action="{{ url_for('person_refresh', contributor_id=person.contributor_id) }}" class="inline"><button class="secondary" type="submit">Update bio</button></form>{% endif %}
+    <form method="post" action="{{ url_for('person_unlink', contributor_id=person.contributor_id) }}" class="inline"><button class="secondary" type="submit">Unlink</button></form>
+  {% elif wiki_on %}
+    <a class="button" href="{{ url_for('person_link', contributor_id=person.contributor_id) }}">Link to Wikidata</a>
+  {% endif %}
+  <a class="button secondary" href="{{ url_for('author_edit', contributor_id=person.contributor_id) }}">Edit name</a>
+</div>
+{% if person.other_names %}
+<details class="chosen"><summary>Other names ({{ person.other_names|length }})</summary>
+  <p class="muted">Books and lookups that use any of these names are filed under {{ person.name }}.</p>
+  <p>{{ person.other_names|join(" · ") }}</p></details>
+{% endif %}
+{% if person.fetched_at %}<p class="muted">Bio fetched {{ person.fetched_at[:10] }}.</p>{% endif %}
+{% endblock %}

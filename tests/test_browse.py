@@ -143,4 +143,4 @@ def test_pages_and_links(shelf, tmp_path):
     assert "Cemetery of Forgotten Books" in client.get("/series").get_data(as_text=True)
     assert "Gene Wolfe" in client.get("/authors").get_data(as_text=True)
     book = client.get("/book/B000004").get_data(as_text=True)
-    assert "/?author=Iain+M.+Banks" in book and "/?series=The+Culture" in book and "/?location=Shelf+B" in book
+    assert "/people/find?name=Iain+M.+Banks" in book and "/?series=The+Culture" in book and "/?location=Shelf+B" in book

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Link {{ person.name }} · shelfmark{% endblock %}
+{% block content %}
+<h1>Link {{ person.name }} to Wikidata</h1>
+<form method="get" class="search">
+  <input name="q" value="{{ query }}" aria-label="Search Wikidata">
+  <button type="submit" class="secondary">Search</button>
+</form>
+{% if error %}<p class="note">Could not search Wikidata: {{ error }}.</p>{% endif %}
+{% if found %}
+<form method="post">
+  <ul class="members">
+    {% for f in found %}
+    <li><label class="check grow"><input type="radio" name="qid" value="{{ f.id }}" {{ 'checked' if loop.first }}>
+      <span><strong>{{ f.label }}</strong> <span class="muted">{{ f.id }}</span><br>
+      <span class="muted">{{ f.description or "(no description)" }}</span></span></label>
+      <a class="plain small" href="https://www.wikidata.org/wiki/{{ f.id }}" rel="noopener" target="_blank">view</a></li>
+    {% endfor %}
+  </ul>
+  <div class="actions"><button type="submit">Link</button>
+    <a class="button secondary" href="{{ url_for('person_page', contributor_id=person.contributor_id) }}">Cancel</a></div>
+</form>
+{% elif not error %}<p class="muted">Nothing found. Try another spelling above.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Link people · shelfmark{% endblock %}
+{% block content %}
+<h1>Link people to Wikidata</h1>
+<p class="note">For each person, pick the matching entry or leave “Skip”. The description
+(“ancient Greek poet”, “town in Alaska”) tells namesakes apart. Linked people get a bio and
+their names in other languages.</p>
+<p class="muted">{{ rows|length }} of {{ left }} people not yet linked, authors first.</p>
+<form method="post">
+  {% for r in rows %}
+  <section class="refill">
+    <h2><a href="{{ url_for('person_page', contributor_id=r.contributor_id) }}">{{ r.name }}</a></h2>
+    {% if r.error %}<p class="muted">Could not search: {{ r.error }}.</p>{% endif %}
+    <ul class="members">
+      {% for c in r.candidates %}
+      <li><label class="check grow"><input type="radio" name="qid_{{ r.contributor_id }}" value="{{ c.id }}">
+        <span><strong>{{ c.label }}</strong> <span class="muted">{{ c.id }}</span><br>
+        <span class="muted">{{ c.description or "(no description)" }}</span></span></label></li>
+      {% endfor %}
+      <li><label class="check grow"><input type="radio" name="qid_{{ r.contributor_id }}" value="skip" checked>
+        <span class="muted">Skip{% if not r.candidates %} (nothing found){% endif %}</span></label></li>
+    </ul>
+  </section>
+  {% endfor %}
+  <div class="actions"><button type="submit">Link the chosen ones</button>
+    <a class="button secondary" href="{{ url_for('authors_index') }}">Back</a></div>
+</form>
+{% endblock %}

@@ -46,6 +46,11 @@
     .members input.pos { width: 3.5rem; }
     .members img { width: 2.4rem; aspect-ratio: 2/3; object-fit: cover; border-radius: 3px; background: #e4e4e0; }
     .findwork { margin: .4rem 0 .2rem; }
+    .tabs { display: flex; gap: .3rem; margin: .5rem 0 .2rem; }
+    .tabs .tab { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: .2rem .7rem; font-size: .85rem; }
+    .tabs .tab.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .bio-text p:first-child { line-height: 1.55; }
+    form.inline { display: inline; }
     .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0 1rem; }
     .cols label.check { margin-top: .3rem; }
     h3.muted { font-size: .85rem; font-weight: 600; margin: 1rem 0 0; text-transform: uppercase; letter-spacing: .04em; }
