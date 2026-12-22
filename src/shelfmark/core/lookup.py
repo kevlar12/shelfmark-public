@@ -137,7 +137,14 @@ def _cached(conn: sqlite3.Connection, source: str, isbn13: str):
     return (row[0], json.loads(row[1])) if row and row[1] else None
 
 
-SOURCE_NAMES = {"googlebooks": "Google Books", "openlibrary": "Open Library"}
+SOURCE_NAMES = {"googlebooks": "Google Books", "openlibrary": "Open Library",
+                "nls": "the National Library of Scotland", "porbase": "PORBASE (National Library of Portugal)"}
+
+
+def source_names(sources) -> str:
+    """'Open Library and Google Books': the services' names as people know them."""
+    names = [SOURCE_NAMES.get(s, s) for s in sources]
+    return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
 
 
 def _fetch(conn, client: httpx.Client, source: str, url: str, params: dict, isbn13: str):

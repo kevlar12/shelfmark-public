@@ -39,6 +39,7 @@ Everything goes into one SQLite file, with the photos next to it.
 | File | What it covers |
 |---|---|
 | [docs/install.md](docs/install.md) | Installing: on a USB drive or a home server; updates and backups |
+| [docs/user-guide.md](docs/user-guide.md) | Using it: adding, finding, lending, series and sets, export |
 | [docs/concept.md](docs/concept.md) | Goal, workflow, architecture, roadmap |
 | [docs/data-model.md](docs/data-model.md) | Entities, relationships, provenance |
 | [docs/decisions.md](docs/decisions.md) | Every design decision, and why |

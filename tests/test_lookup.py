@@ -188,3 +188,11 @@ def test_lookup_uses_existing_spellings(conn):
     assert out["authors"][1] == "Steven Erikson"
     assert out["story_series"] == "Malazan Book of the Fallen" and out["publisher"] == "Bantam Press"
     assert match_existing(conn, {"authors": ["J. R. R. Tolkien"]})["authors"] == ["J. R. R. Tolkien"]
+
+
+def test_source_names_read_as_people_know_them():
+    from shelfmark.core.lookup import source_names
+    assert source_names(["openlibrary"]) == "Open Library"
+    assert source_names(["openlibrary", "googlebooks"]) == "Open Library and Google Books"
+    assert source_names(["porbase", "openlibrary", "nls"]) == \
+        "PORBASE (National Library of Portugal), Open Library and the National Library of Scotland"

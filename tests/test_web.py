@@ -72,6 +72,7 @@ def test_barcode_close_up_fills_the_form(client):
     assert f"ISBN {ISBN} read from the barcode" in page
     assert 'value="Consider Phlebas"' in page
     assert "Lookup problem: Google Books is busy just now" in page
+    assert "Pre-filled from Open Library. Please check." in page        # the name, not 'openlibrary'
 
 
 def test_typed_isbn10_is_accepted(client):
