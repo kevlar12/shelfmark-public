@@ -288,3 +288,6 @@ are byte-for-byte those yaz-client saves, and the decoder matches yaz-iconv on t
 of random byte strings. scripts/compare-z3950.py compares both routes on real books.
 The Docker image no longer installs yaz. yaz is still used by some tests, when installed,
 to check the new code against it. This replaces the yaz notes in D22 and D25.
+PORBASE sends non-sort markers as question marks over Z39.50 ('?O ?século dos imbecis');
+porbase._clean removes the pair at the start of a value. The markers say where a title files
+("século"): worth using when sorting learns to skip articles (noted for the merge to main).

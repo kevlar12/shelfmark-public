@@ -63,7 +63,7 @@ def _first(record, tag: str, code: str) -> str | None:
 
 
 def _clean(text: str | None) -> str | None:
-    """Strip non-sorting markers ('<O >quarto livro') and trailing punctuation.
+    """Strip non-sorting markers ('<O >quarto livro', '?O ?século') and trailing punctuation.
 
     The Z39.50 server writes some characters as codes ('1U+00AA ed' for '1ª ed'):
     those are turned back into the characters.
@@ -72,6 +72,8 @@ def _clean(text: str | None) -> str | None:
         return None
     text = re.sub(r"U\+([0-9A-Fa-f]{4})", lambda m: chr(int(m.group(1), 16)), text)
     text = re.sub(r"[<>\x88\x89\x98\x9c]", "", text).strip()
+    # Over Z39.50 the server sends the non-sort markers as question marks: '?O ?século'.
+    text = re.sub(r"^\?(\S{1,12}\s+)\?(?=\w)", r"\1", text)
     text = re.sub(r"\s*[:;/,=]\s*$", "", text)
     return text or None
 
