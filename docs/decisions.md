@@ -343,3 +343,17 @@ Series and box set names have no language, so they use the English and Portugues
 An edition can have its own "Sort as" for exceptions. PORBASE's non-sort markers say where
 a title files, so a lookup fills "Sort as" from them. Titles are always shown in full.
 The sort key is title_sort_key() in core/db.py, an SQL function like fold() and name_sort_key().
+
+## D37 Drive kit and releases
+
+For people without Linux, `make-drive.sh --kit` builds a zip of a ready drive, published with
+a GitHub release (docs/releasing.md). Unzip, copy onto an exFAT stick, done. Two layout changes
+came with it, for drives made either way:
+- The program folder is visible (ShelfMark-program, not .shelfmark): Finder hides dot-folders,
+  so someone copying "everything" would leave the program behind. make-drive.sh removes the
+  old hidden folder when updating a drive.
+- The kit has no ShelfMark-data folder: copying a newer kit over a drive and choosing "Replace"
+  could otherwise replace the catalogue. ShelfMark makes the folder on first start.
+Downloaded files carry an "from the internet" mark, so Mac and Windows warn once on first
+start; the read-me says what to click. Drives prepared with make-drive.sh (as for family) don't.
+The version is now only in pyproject.toml; shelfmark.__version__ reads it. This is 0.2.0.

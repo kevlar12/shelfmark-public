@@ -89,11 +89,15 @@ ShelfMark can also run from a USB drive, for someone who catalogues on their pho
 no server. Double-click "Start ShelfMark" on a Mac or Windows laptop; phones on the same
 Wi-Fi join by scanning a QR code on the laptop's start page. The catalogue stays on the drive.
 
-```sh
-scripts/make-drive.sh /media/<user>/<DRIVE>     # prepare a drive (exFAT), or update the program on it
-```
+- **From a release (Mac, Windows or Linux):** download *ShelfMark-drive-kit* from the
+  [Releases](../../releases) page, unzip it, and copy everything inside onto an exFAT USB drive.
+- **From this repository (Linux):**
+  ```sh
+  scripts/make-drive.sh /media/<user>/<DRIVE>     # prepare a drive, or update the program on it
+  scripts/make-drive.sh --kit                     # build the drive kit zip, for a release
+  ```
 
-See `READ ME FIRST.txt` on the drive, and decisions D34 and D35 for how it works.
+See `READ ME FIRST.txt` on the drive, [docs/releasing.md](docs/releasing.md), and decisions D34, D35 and D37.
 
 ## Outside services
 

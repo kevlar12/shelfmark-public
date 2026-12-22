@@ -11,13 +11,13 @@ title ShelfMark - keep this window open
 cd /d "%~dp0"
 set "DRIVE=%~dp0"
 set "DRIVE=%DRIVE:~0,-1%"
-set "APP=%DRIVE%\.shelfmark\app"
+set "APP=%DRIVE%\ShelfMark-program\app"
 set "HERE=%LOCALAPPDATA%\ShelfMark"
 set "ARCH=windows-x64"
 if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "ARCH=windows-arm64"
 
 if not exist "%HERE%" mkdir "%HERE%"
-copy /y "%DRIVE%\.shelfmark\uv\%ARCH%\uv.exe" "%HERE%\uv.exe" >nul
+copy /y "%DRIVE%\ShelfMark-program\uv\%ARCH%\uv.exe" "%HERE%\uv.exe" >nul
 
 set "UV_CACHE_DIR=%HERE%\cache"
 set "UV_PYTHON_INSTALL_DIR=%HERE%\python"
