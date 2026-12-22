@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Start · ShelfMark{% endblock %}
+{% block content %}
+<h1>ShelfMark is running</h1>
+
+<section class="portable-box">
+  <h2>Use it on your phone</h2>
+  {% if qr %}
+  <div class="qr">{{ qr|safe }}</div>
+  <ol>
+    <li>Connect your phone to the <strong>same Wi-Fi</strong> as this computer.</li>
+    <li>Open the phone's <strong>camera</strong> and point it at the square above.</li>
+    <li>Tap the link that appears. ShelfMark opens on the phone.</li>
+  </ol>
+  <p class="muted">Each phone needs this only once. The address is {{ address }}.</p>
+  <details class="muted small">
+    <summary>The phone can't connect?</summary>
+    <ul>
+      <li>Check the phone is on the same Wi-Fi as this computer, not on mobile data.</li>
+      <li>When ShelfMark started, this computer may have asked whether to allow network access.
+          If you chose "Don't allow" or "Cancel", stop ShelfMark, start it again, and choose <strong>Allow</strong>.</li>
+      <li>Some public or work Wi-Fi networks don't let devices see each other. A home network will.</li>
+    </ul>
+  </details>
+  {% else %}
+  <p>This computer isn't connected to a network right now, so phones can't join.
+     You can still use ShelfMark on this computer. Connect to Wi-Fi and start ShelfMark again to use a phone.</p>
+  {% endif %}
+</section>
+
+<p class="actions"><a class="button" href="{{ url_for('library') }}">Open the catalogue</a></p>
+
+<section class="portable-box">
+  <h2>Wikipedia and author pages <span class="muted small">(optional)</span></h2>
+  <p class="muted">Wikidata and Wikipedia only answer apps that give an email address. Yours is sent only to them.</p>
+  <form method="post" action="{{ url_for('portable_contact') }}" class="search">
+    <input type="email" name="contact" value="{{ contact }}" placeholder="your email address" aria-label="Email address">
+    <button type="submit" class="secondary">Save</button>
+  </form>
+</section>
+
+<section class="portable-box">
+  <h2>When you've finished</h2>
+  <form method="post" action="{{ url_for('portable_stop') }}">
+    <button type="submit" class="danger">Stop ShelfMark</button>
+  </form>
+  <p class="muted">A copy of the catalogue is saved on the drive. Wait for "ShelfMark has stopped" before unplugging it.</p>
+</section>
+{% endblock %}
