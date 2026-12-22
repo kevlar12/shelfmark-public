@@ -178,9 +178,6 @@ def test_character_codes_from_the_server_are_turned_back():
 
 # ---------------------------------------------------------------- ISO 5426, as PORBASE sends over Z39.50
 
-import os
-import shutil
-import stat
 import unicodedata
 
 
@@ -191,30 +188,21 @@ def iso5426_record() -> bytes:
     return data[:9] + b" " + data[10:]                          # leader: not UTF-8
 
 
-@pytest.mark.skipif(not shutil.which("yaz-marcdump"), reason="yaz is not installed")
 def test_iso5426_converted_and_composed():
-    records = nls.read_records(nls.to_utf8(iso5426_record(), "ISO5426"))
+    records = nls.read_records(iso5426_record(), "ISO5426")
     v = porbase.to_values(records[0])
     assert v["authors"] == ["José Saramago"] and v["edition_statement"] == "64ª ed"
     assert v["authors"][0] == unicodedata.normalize("NFC", "José Saramago")     # one é, not e + accent
 
 
-@pytest.mark.skipif(not shutil.which("yaz-marcdump"), reason="yaz is not installed")
-def test_search_survives_records_that_are_not_utf8(tmp_path, monkeypatch):
-    """The crash seen on the server: yaz-client prints ISO 5426 bytes, which are not UTF-8."""
-    record = tmp_path / "record.mrc"
-    record.write_bytes(iso5426_record())
-    fake = tmp_path / "yaz-client"
-    fake.write_text(
-        "#!/bin/sh\n"
-        "cat > /dev/null\n"                                   # the commands sent on stdin
-        'printf "Connecting...OK.\\nNumber of hits: 1\\nJos\\302e Saramago\\n"\n'   # 0xC2 on stdout
-        f'cp "{record}" "$2"\n')                              # -m <file>: the saved records
-    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+def test_search_reads_iso5426_records_from_the_server(monkeypatch):
+    """What PORBASE sends over Z39.50: UNIMARC in ISO 5426 (the crash once seen on the server)."""
+    calls = []
+    monkeypatch.setattr(nls.z3950, "search", lambda target, pqf, limit, syntax="usmarc", timeout=20:
+                        calls.append((target, pqf, syntax)) or [iso5426_record()])
     found = porbase.by_isbn(MEMORIAL)
     assert porbase.to_values(found[0])["authors"] == ["José Saramago"]
-
+    assert calls == [(porbase.SERVER, f"@attr 1=7 {MEMORIAL}", "unimarc")]
 
 
 def test_porbase_comes_before_google_for_portuguese_isbns(conn, memorial):

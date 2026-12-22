@@ -275,3 +275,16 @@ Several entries can be ticked at once, on a book's page or for selected books ("
 Wikipedia", like Look up again, 25 at a time). Nothing is ticked by default.
 Text of one's own goes in the synopsis, never in the Wikipedia section, which only ever
 holds Wikipedia's words. The synopsis can be written from the book page, without the edit form.
+
+## D33 Z39.50 in Python, without yaz
+
+PORBASE and NLS were reached through `yaz-client`, with `yaz-marcdump` converting PORBASE's
+ISO 5426 text. That works on a Linux server but not on a USB drive for Mac and Windows.
+shelfmark now speaks Z39.50 itself (core/z3950.py): a small BER encoder and decoder and the
+four messages it needs (Init, Search, Present, Close), with PQF queries as before.
+ISO 5426 is decoded in core/iso5426.py, from tables generated with yaz's own converter
+byte by byte, so the text is the same. Checked: the records fetched from yaz's test server
+are byte-for-byte those yaz-client saves, and the decoder matches yaz-iconv on thousands
+of random byte strings. scripts/compare-z3950.py compares both routes on real books.
+The Docker image no longer installs yaz. yaz is still used by some tests, when installed,
+to check the new code against it. This replaces the yaz notes in D22 and D25.
