@@ -33,6 +33,10 @@
   <h2>Book</h2>
   <label for="title">Title *</label>
   <input id="title" name="title" value="{{ book.title or '' }}" required>
+  <details class="sort-as"{% if book.sort_title %} open{% endif %}><summary class="muted small">Sort as…</summary>
+    <input id="sort_title" name="sort_title" value="{{ book.sort_title or '' }}" aria-label="Sort as"
+           placeholder="Only if needed: titles already file without a leading article (The, O, Os, A…)">
+  </details>
   <div class="findwork">
     <button type="button" class="secondary small" id="findwork">Find work by title</button>
     <span class="muted">Fills empty author, subtitle, first-published and series fields from library records.</span>

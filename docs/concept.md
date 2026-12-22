@@ -117,10 +117,11 @@ Nothing is ever deleted on the drive.
 
 | Step | Outcome |
 |---|---|
-| 12 Z39.50 in Python | A small client for PORBASE and NLS, with ISO 5426 character conversion, replacing `yaz`. Same results, checked against the stored sample records. |
-| 13 Portable version | A branch, merged back when done. Runs from a USB drive on Mac and Windows with a double-click; phones on the same Wi-Fi join with a QR code and an access code; PORBASE first; no Google key; a Stop button and backups on the drive. |
-| 14 Installer and user guide | Launchers and a script that prepares a drive; a short guide with screenshots made from sample data, not a real library. |
+| 12 Z39.50 in Python ✓ | A small client for PORBASE and NLS, with ISO 5426 conversion; no more `yaz`. Same records as yaz-client, checked on real books. |
+| 13 Portable version ✓ | Runs from a USB drive on Mac and Windows; phones join with a QR code and an access code; Stop saves a copy. Tested on both. |
+| 14 Installer and user guide | Launchers and `make-drive.sh` ✓. Still to do: a short user guide with screenshots from sample data. |
 | 15 Cloud backup | `shelfmark backup` writes a consistent snapshot; rclone uploads it on a timer. Proton Drive by default; Google Drive, OneDrive or Dropbox possible, encrypted with rclone crypt. Daily and monthly snapshots kept. |
+| 16 Sorting ✓ | Titles file without a leading article, by language; "Sort as" for exceptions, filled from PORBASE's markers. |
 
 ### Later, or still to decide
 

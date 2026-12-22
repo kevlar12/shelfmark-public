@@ -332,3 +332,14 @@ phones can't reach: the start page and the read-me say to turn the VPN off while
 The launchers ask uv for the exact Python version (written by make-drive.sh in PYTHON), so the
 program Windows Firewall allowed is the one that listens, not a version-less link folder to it.
 make-drive.sh keeps a uv that is already on the drive and identical, since USB sticks write slowly.
+
+## D36 Titles file without a leading article
+
+Libraries file "O século dos imbecis" under S and "The Hobbit" under H. shelfmark now does
+too: a leading article is skipped when sorting, chosen by the edition's language (por: o, a,
+os, as, um, uma…; eng: the, a, an; also Spanish, French with l', Italian, German, Dutch).
+Series and box set names have no language, so they use the English and Portuguese articles.
+'As' is an article only in Portuguese, so "As I Lay Dying" still files under A.
+An edition can have its own "Sort as" for exceptions. PORBASE's non-sort markers say where
+a title files, so a lookup fills "Sort as" from them. Titles are always shown in full.
+The sort key is title_sort_key() in core/db.py, an SQL function like fold() and name_sort_key().

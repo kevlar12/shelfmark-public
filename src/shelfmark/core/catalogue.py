@@ -21,7 +21,7 @@ from shelfmark.core import photos as photo_tools
 # Form fields, grouped by the table they live in.
 WORK_FIELDS = ("original_title", "original_language", "first_published_year")
 EDITION_FIELDS = ("isbn13", "title", "subtitle", "publisher", "imprint", "publication_year",
-                  "language", "format", "pages", "edition_statement", "printing", "about")
+                  "language", "format", "pages", "edition_statement", "printing", "about", "sort_title")
 COPY_FIELDS = ("status", "condition", "signed", "acquired_date", "acquired_from",
                "price_paid", "currency", "place", "location", "notes", "lent_to", "lent_since", "read")
 
@@ -49,6 +49,7 @@ class BookInput:
     edition_statement: str | None = None
     printing: str | None = None
     about: str | None = None                  # what makes this edition distinct
+    sort_title: str | None = None             # how the title files, if not by the usual rule
     # what the book is about, in this edition's language (stored per work and language)
     synopsis: str | None = None
     # series: at most one of each kind, both optional
@@ -523,12 +524,12 @@ SHOW = {"unread": "c.read = 0", "read": "c.read = 1", "lent": "c.status = 'lent'
         "gone": "c.status = 'gone'", "owned": "c.status = 'owned'"}
 SORTS = {
     "recent": "c.copy_id DESC",
-    "title": "fold(e.title), c.copy_id",
+    "title": "title_sort_key(e.title, e.language, e.sort_title), c.copy_id",
     # by the first author's surname (or their 'sort as' value), then title
     "author": ("(SELECT name_sort_key(p.name, p.sort_name) FROM work_contributor wc "
                "JOIN contributor p USING (contributor_id) "
                "WHERE wc.work_id = e.work_id AND wc.role = 'author' ORDER BY wc.position LIMIT 1), "
-               "fold(e.title)"),
+               "title_sort_key(e.title, e.language, e.sort_title)"),
 }
 
 
@@ -609,7 +610,7 @@ def list_series(conn: sqlite3.Connection, q: str | None = None) -> list[dict]:
         "JOIN series_entry se USING (series_id) "
         "JOIN edition e ON e.edition_id = se.edition_id OR e.work_id = se.work_id "
         "JOIN copy c ON c.edition_id = e.edition_id "
-        "GROUP BY s.series_id ORDER BY fold(s.name)").fetchall()
+        "GROUP BY s.series_id ORDER BY title_sort_key(s.name, NULL, NULL)").fetchall()
     return [dict(r) for r in rows if matches(q, r["name"])]
 
 
@@ -1027,5 +1028,5 @@ def list_sets(conn: sqlite3.Connection, q: str | None = None) -> list[dict]:
     rows = conn.execute(
         "SELECT b.set_code, b.title, b.place, b.location, count(c.copy_id) AS books, "
         "(SELECT path FROM image i WHERE i.set_id = b.set_id AND i.view = 'front') AS front "
-        "FROM box_set b LEFT JOIN copy c USING (set_id) GROUP BY b.set_id ORDER BY fold(b.title)").fetchall()
+        "FROM box_set b LEFT JOIN copy c USING (set_id) GROUP BY b.set_id ORDER BY title_sort_key(b.title, NULL, NULL)").fetchall()
     return [dict(r) for r in rows if matches(q, r["title"], r["set_code"], r["place"], r["location"])]

@@ -78,6 +78,18 @@ def _clean(text: str | None) -> str | None:
     return text or None
 
 
+def _filing_title(text: str | None) -> str | None:
+    """Where the record says a title files: the part after its non-sort markers.
+
+    '?O ?século dos imbecis' or '\x98O \x9cséculo dos imbecis' -> 'século dos imbecis'.
+    None when the record has no markers (shelfmark's own rule then applies).
+    """
+    if not text:
+        return None
+    match = re.match(r"^(?:\?\S{1,12}\s+\?|<[^>]{1,12}>|[\x88\x98][^\x89\x9c]{1,12}[\x89\x9c])\s*(?=\w)", text)
+    return _clean(text[match.end():]) if match else None
+
+
 def _person(field: pymarc.Field) -> str | None:
     """'Saramago' + 'José' -> 'José Saramago'."""
     surname = _clean((field.get_subfields("a") or [None])[0])
@@ -173,6 +185,7 @@ def to_values(record: pymarc.Record) -> dict:
     original = _first(record, "101", "c")
     values = {
         "title": _clean(_first(record, "200", "a")),
+        "sort_title": _filing_title(_first(record, "200", "a")),
         "subtitle": _clean(_first(record, "200", "e")),
         **_people(record),
         "publisher": publisher,
