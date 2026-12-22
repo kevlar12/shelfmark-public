@@ -275,3 +275,60 @@ Several entries can be ticked at once, on a book's page or for selected books ("
 Wikipedia", like Look up again, 25 at a time). Nothing is ticked by default.
 Text of one's own goes in the synopsis, never in the Wikipedia section, which only ever
 holds Wikipedia's words. The synopsis can be written from the book page, without the edit form.
+
+## D33 Z39.50 in Python, without yaz
+
+PORBASE and NLS were reached through `yaz-client`, with `yaz-marcdump` converting PORBASE's
+ISO 5426 text. That works on a Linux server but not on a USB drive for Mac and Windows.
+shelfmark now speaks Z39.50 itself (core/z3950.py): a small BER encoder and decoder and the
+four messages it needs (Init, Search, Present, Close), with PQF queries as before.
+ISO 5426 is decoded in core/iso5426.py, from tables generated with yaz's own converter
+byte by byte, so the text is the same. Checked: the records fetched from yaz's test server
+are byte-for-byte those yaz-client saves, and the decoder matches yaz-iconv on thousands
+of random byte strings. scripts/compare-z3950.py compares both routes on real books.
+The Docker image no longer installs yaz. yaz is still used by some tests, when installed,
+to check the new code against it. This replaces the yaz notes in D22 and D25.
+PORBASE sends non-sort markers as question marks over Z39.50 ('?O ?século dos imbecis');
+porbase._clean removes the pair at the start of a value. The markers say where a title files
+("século"): worth using when sorting learns to skip articles (noted for the merge to main).
+
+## D34 Portable mode
+
+`shelfmark portable --data-dir <folder on the drive>` runs the catalogue on a laptop, for
+someone who catalogues on their phone and isn't technical. The laptop shows a start page
+with a QR code; a phone on the same Wi-Fi scans it and is in. Choices:
+- Access: the laptop itself may do everything. Other devices need the access code, which
+  the QR code carries and a cookie keeps; it is made once and stored on the drive
+  (portable.json), so each phone joins once. Anyone else on the network sees "scan the code".
+- Safety on the laptop: forms are only accepted from shelfmark's own pages (Origin header)
+  and only under its own names (Host header), so another web page can't use the laptop's
+  browser to change the catalogue, including by DNS rebinding. Start, email and Stop are
+  laptop-only.
+- No Google key is used, whatever the computer's settings. Wikidata and Wikipedia work once
+  an email address is entered on the start page (they refuse anonymous apps).
+- Stop saves a database copy (SQLite's backup, so it is consistent), folds the write-ahead
+  log back in so the drive can be unplugged, and ends the program. A copy is also made on
+  start. The last ten portable copies are kept in snapshots/.
+- The QR code is made by segno (pure Python, no other dependencies).
+The server at home is unchanged: `shelfmark serve` uses none of this.
+
+## D35 The portable drive: launchers, and Python on the computer
+
+A drive used on Mac and Windows is formatted exFAT, which cannot store the symbolic links a
+Python environment needs on a Mac; and a USB drive is slow at the thousands of small files
+Python reads when it starts. So the drive holds the catalogue (ShelfMark-data), the program
+(.shelfmark/app, the committed source) and uv for each system (.shelfmark/uv). Python and
+the packages are kept on each computer, in a cache folder (~/Library/Caches/ShelfMark,
+%LOCALAPPDATA%\ShelfMark, ~/.cache/shelfmark): made on the first start there (internet
+needed once), deletable at any time.
+Each launcher copies uv to that folder, rebuilds the environment when the drive's BUILD
+stamp has changed (scripts/make-drive.sh writes it), runs `uv sync`, then `shelfmark portable`.
+make-drive.sh copies only committed files, checks every uv download against its published
+SHA-256, writes Windows line endings for the .bat, and never touches an existing ShelfMark-data.
+Tested here from a fresh home folder: first start, an update, and an offline start.
+The address in the QR code is the one this computer uses to reach the internet. With a VPN on
+(and especially a kill switch, which also blocks the local network) that is the VPN's, which
+phones can't reach: the start page and the read-me say to turn the VPN off while using ShelfMark.
+The launchers ask uv for the exact Python version (written by make-drive.sh in PYTHON), so the
+program Windows Firewall allowed is the one that listens, not a version-less link folder to it.
+make-drive.sh keeps a uv that is already on the drive and identical, since USB sticks write slowly.

@@ -3,10 +3,6 @@ FROM python:3.12-slim-bookworm
 # uv for fast, locked installs
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-# yaz-client: talks Z39.50 to the National Library of Scotland catalogue (core/nls.py)
-RUN apt-get update && apt-get install -y --no-install-recommends yaz \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \

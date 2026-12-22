@@ -59,7 +59,7 @@ NoNls = NoCatalogue      # the old name
 
 
 def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None, porbase=None,
-               wiki_client=None) -> Flask:
+               wiki_client=None, portable=None) -> Flask:
     """nls, porbase: the library catalogues (shelfmark.core.nls / .porbase, or fakes in tests).
 
     Both are used by default, unless SHELFMARK_NLS=off or SHELFMARK_PORBASE=off, or a test
@@ -81,6 +81,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         PORBASE=pick_catalogue(porbase, porbase_module, "SHELFMARK_PORBASE"),
         # Wikidata/Wikipedia for person pages: off in tests unless a fake client is given.
         WIKI_CLIENT=wiki_client if wiki_client is not None else (None if lookup_client is not None else "real"),
+        PORTABLE=portable,                       # a core.portable.Portable when run from a drive
     )
     paths = get_paths(data_dir)
     paths.ensure_folders()
@@ -318,7 +319,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             try:
                 app.config["WIKI_CLIENT"] = given = wikidata.client()
             except wikidata.WikiError as exc:
-                flash(f"{exc}.")
+                flash("Wikidata and Wikipedia need an email address: add yours on the start page."
+                      if app.config["PORTABLE"] else f"{exc}.")
                 return None
         return given
 
@@ -942,4 +944,111 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         flash(f"Deleted {code}.")
         return redirect(url_for("library"))
 
+    # ------------------------------------------------------------ portable mode
+
+    if portable is not None:
+        install_portable(app, portable, paths)
+
     return app
+
+
+# ---------------------------------------------------------------- portable mode
+
+ACCESS_COOKIE = "shelfmark_access"
+LOCAL_ADDRESSES = {"127.0.0.1", "::1"}
+
+
+def install_portable(app: Flask, portable, paths) -> None:
+    """Who may use a shelfmark running from a drive, and its start and stop pages.
+
+    - The laptop itself (requests from localhost) may do everything.
+    - Another device needs the access code: scanning the QR code on the start page
+      opens /join?code=..., which stores it in a cookie. Anyone else on the network
+      gets a page saying to scan the code.
+    - Forms are only accepted from shelfmark's own pages (the Origin header), and only
+      under its own addresses (the Host header), so a web page elsewhere cannot use the
+      laptop's browser to change the catalogue.
+    - The start page, the email setting and Stop are for the laptop only.
+    """
+    import threading
+
+    import segno
+
+    from shelfmark.core import portable as portable_tools
+
+    def is_local() -> bool:
+        return request.remote_addr in LOCAL_ADDRESSES
+
+    def known_host() -> bool:
+        host = request.host.rsplit(":", 1)[0].strip("[]").lower() if request.host else ""
+        names = {"localhost", "127.0.0.1", "::1", portable.hostname.lower(), f"{portable.hostname.lower()}.local"}
+        if portable.lan_address:
+            names.add(portable.lan_address)
+        return host in names
+
+    @app.before_request
+    def portable_guard():
+        if not known_host():
+            abort(403)
+        if request.method == "POST":
+            origin = request.headers.get("Origin")
+            if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+                abort(403)
+        if is_local() or request.endpoint in ("portable_join", "static"):
+            return None
+        if secrets.compare_digest(request.cookies.get(ACCESS_COOKIE, ""), portable.access_code):
+            return None
+        return render_template("portable_locked.html", wrong=False), 403
+
+    @app.context_processor
+    def portable_context():
+        return {"portable_local": is_local()}
+
+    def local_only():
+        if not is_local():
+            abort(403)
+
+    @app.get("/join")
+    def portable_join():
+        code = request.args.get("code", "")
+        if not secrets.compare_digest(code, portable.access_code):
+            return render_template("portable_locked.html", wrong=True), 403
+        response = redirect(url_for("library"))
+        response.set_cookie(ACCESS_COOKIE, portable.access_code, max_age=365 * 24 * 3600,
+                            httponly=True, samesite="Lax")
+        return response
+
+    @app.get("/start")
+    def portable_start():
+        local_only()
+        qr = segno.make(portable.phone_url, error="m").svg_inline(scale=6, border=2) if portable.phone_url else None
+        settings = portable_tools.load_settings(paths)
+        return render_template("portable_start.html", portable=portable, qr=qr,
+                               contact=settings.get("contact", ""),
+                               address=f"http://{portable.lan_address}:{portable.port}" if portable.lan_address else None)
+
+    @app.post("/start/contact")
+    def portable_contact():
+        local_only()
+        contact = request.form.get("contact", "").strip()
+        if contact and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", contact):
+            flash("That doesn't look like an email address.")
+            return redirect(url_for("portable_start"))
+        settings = portable_tools.load_settings(paths)
+        settings["contact"] = contact
+        portable_tools.save_settings(paths, settings)
+        if contact:
+            os.environ["SHELFMARK_CONTACT"] = contact
+        else:
+            os.environ.pop("SHELFMARK_CONTACT", None)
+        if app.config["WIKI_CLIENT"] is not None and app.config["WIKI_CLIENT"] != "real":
+            app.config["WIKI_CLIENT"] = "real"          # made again with the new address
+        flash("Email saved." if contact else "Email removed.")
+        return redirect(url_for("portable_start"))
+
+    @app.post("/stop")
+    def portable_stop():
+        local_only()
+        if callable(portable.stop):
+            threading.Timer(0.8, portable.stop).start()   # after this page has been sent
+        return render_template("portable_stopped.html")
