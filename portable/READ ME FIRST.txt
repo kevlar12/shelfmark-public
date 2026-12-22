@@ -31,7 +31,7 @@ Allowing network access is what lets your phone connect.
 
 To use your phone
 -----------------
-On the start page there is a square code. Connect your phone to the same Wi-Fi as
+On the start page there is a QR code. Connect your phone to the same Wi-Fi as
 the computer, open the phone's camera and point it at the code, then tap the link.
 Each phone needs this only once.
 
@@ -40,7 +40,8 @@ computer while using ShelfMark (then stop and start ShelfMark again).
 
 When you've finished
 --------------------
-Press "Stop ShelfMark" on the start page, and wait for "ShelfMark has stopped".
+On the computer, press "Stop ShelfMark" on the start page, and wait for
+"ShelfMark has stopped".
 Then you can unplug the drive.
 
 What's on this drive
