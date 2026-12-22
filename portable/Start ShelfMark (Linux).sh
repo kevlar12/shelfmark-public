@@ -2,12 +2,12 @@
 # Start ShelfMark from this drive, on Linux. Python and packages are kept in ~/.cache/shelfmark.
 cd "$(dirname "$0")" || exit 1
 DRIVE="$(pwd)"
-APP="$DRIVE/.shelfmark/app"
+APP="$DRIVE/ShelfMark-program/app"
 HERE="${XDG_CACHE_HOME:-$HOME/.cache}/shelfmark"
 case "$(uname -m)" in aarch64|arm64) ARCH=linux-arm64 ;; *) ARCH=linux-x64 ;; esac
 
 mkdir -p "$HERE"
-cmp -s "$DRIVE/.shelfmark/uv/$ARCH/uv" "$HERE/uv" || cp "$DRIVE/.shelfmark/uv/$ARCH/uv" "$HERE/uv"
+cmp -s "$DRIVE/ShelfMark-program/uv/$ARCH/uv" "$HERE/uv" || cp "$DRIVE/ShelfMark-program/uv/$ARCH/uv" "$HERE/uv"
 chmod +x "$HERE/uv"
 
 export UV_CACHE_DIR="$HERE/cache" UV_PYTHON_INSTALL_DIR="$HERE/python" UV_PROJECT_ENVIRONMENT="$HERE/env"

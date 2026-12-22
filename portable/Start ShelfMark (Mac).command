@@ -8,12 +8,12 @@
 
 cd "$(dirname "$0")" || exit 1
 DRIVE="$(pwd)"
-APP="$DRIVE/.shelfmark/app"
+APP="$DRIVE/ShelfMark-program/app"
 HERE="$HOME/Library/Caches/ShelfMark"
 case "$(uname -m)" in arm64) ARCH=mac-arm64 ;; *) ARCH=mac-x64 ;; esac
 
 mkdir -p "$HERE"
-cmp -s "$DRIVE/.shelfmark/uv/$ARCH/uv" "$HERE/uv" || cp "$DRIVE/.shelfmark/uv/$ARCH/uv" "$HERE/uv"
+cmp -s "$DRIVE/ShelfMark-program/uv/$ARCH/uv" "$HERE/uv" || cp "$DRIVE/ShelfMark-program/uv/$ARCH/uv" "$HERE/uv"
 chmod +x "$HERE/uv"
 xattr -d com.apple.quarantine "$HERE/uv" 2>/dev/null
 
