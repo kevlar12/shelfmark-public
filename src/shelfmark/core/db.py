@@ -35,12 +35,53 @@ def name_sort_key(name, sort_name=None) -> str:
     return f"{fold(words[-1])} {fold(name)}" if words else ""
 
 
+# Leading articles skipped when sorting titles, by edition language (ISO 639-3).
+ARTICLES = {
+    "eng": ("the", "a", "an"),
+    "por": ("o", "a", "os", "as", "um", "uma", "uns", "umas"),
+    "spa": ("el", "la", "los", "las", "un", "una", "unos", "unas"),
+    "fra": ("le", "la", "les", "un", "une", "des"),
+    "ita": ("il", "lo", "la", "i", "gli", "le", "un", "uno", "una"),
+    "deu": ("der", "die", "das", "ein", "eine"),
+    "nld": ("de", "het", "een"),
+}
+# For names with no language (series, box sets) or an edition without one.
+ARTICLES_ANY = ("the", "a", "an", "o", "os", "as", "um", "uma", "uns", "umas")
+ELIDED = ("l'", "l\u2019")          # French and Italian: L'Étranger, L'amica geniale
+_LEADING = "\"'\u2018\u2019\u201c\u201d\u00ab\u00bb\u00bf\u00a1([.\u2026 "
+
+
+def title_sort_key(title, language=None, sort_title=None) -> str:
+    """How a title sorts: its 'sort as' value if set, otherwise without a leading article.
+
+    'O século dos imbecis' (por) -> 'seculo dos imbecis  o seculo dos imbecis'
+    'The Hobbit' (eng) -> 'hobbit  the hobbit'; "L'Étranger" (fra) -> 'etranger  l'etranger'
+    The full title follows (after two spaces), so equal keys still sort the same way each time.
+    """
+    full = fold(title).strip()
+    if sort_title:
+        return f"{fold(sort_title).strip()}  {full}"
+    text = full.lstrip(_LEADING)
+    articles = ARTICLES.get((language or "").strip().lower(), ARTICLES_ANY)
+    head = text
+    for prefix in ELIDED:
+        if language in (None, "", "fra", "ita") and text.startswith(prefix) and len(text) > len(prefix):
+            head = text[len(prefix):]
+            break
+    else:
+        first, _, rest = text.partition(" ")
+        if rest and first in articles:
+            head = rest
+    return f"{head.lstrip(_LEADING)}  {full}"
+
+
 def connect(db_path: Path) -> sqlite3.Connection:
     """Open the database with the settings shelfmark relies on."""
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.create_function("fold", 1, fold, deterministic=True)
     conn.create_function("name_sort_key", 2, name_sort_key, deterministic=True)
+    conn.create_function("title_sort_key", 3, title_sort_key, deterministic=True)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     return conn

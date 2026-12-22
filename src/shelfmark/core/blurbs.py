@@ -42,7 +42,7 @@ def candidates(conn: sqlite3.Connection) -> list[dict]:
     for row in conn.execute(
             "SELECT e.edition_id, e.work_id, e.isbn13, e.title, e.language, "
             "(SELECT min(c.copy_code) FROM copy c WHERE c.edition_id = e.edition_id) AS copy_code "
-            "FROM edition e WHERE e.isbn13 IS NOT NULL AND coalesce(e.about, '') = '' ORDER BY fold(e.title)"):
+            "FROM edition e WHERE e.isbn13 IS NOT NULL AND coalesce(e.about, '') = '' ORDER BY title_sort_key(e.title, e.language, e.sort_title)"):
         found = _latest(conn, row["isbn13"])
         if not found or not row["copy_code"]:
             continue

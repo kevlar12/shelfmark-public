@@ -98,7 +98,7 @@ def page(conn: sqlite3.Connection, contributor_id: int) -> dict | None:
             f"SELECT c.copy_code, e.title, e.publication_year, "
             f"(SELECT path FROM image i WHERE i.copy_id = c.copy_id AND i.view = 'front') AS front "
             f"FROM {table} t JOIN edition e ON e.{key} = t.{key} JOIN copy c ON c.edition_id = e.edition_id "
-            f"WHERE t.contributor_id = ? AND t.role = ? ORDER BY fold(e.title)", (contributor_id, role)).fetchall()
+            f"WHERE t.contributor_id = ? AND t.role = ? ORDER BY title_sort_key(e.title, e.language, e.sort_title)", (contributor_id, role)).fetchall()
         if books:
             person["books"][role] = [dict(b) for b in books]
     return person
