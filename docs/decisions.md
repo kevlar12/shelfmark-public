@@ -291,3 +291,23 @@ to check the new code against it. This replaces the yaz notes in D22 and D25.
 PORBASE sends non-sort markers as question marks over Z39.50 ('?O ?século dos imbecis');
 porbase._clean removes the pair at the start of a value. The markers say where a title files
 ("século"): worth using when sorting learns to skip articles (noted for the merge to main).
+
+## D34 Portable mode
+
+`shelfmark portable --data-dir <folder on the drive>` runs the catalogue on a laptop, for
+someone who catalogues on their phone and isn't technical. The laptop shows a start page
+with a QR code; a phone on the same Wi-Fi scans it and is in. Choices:
+- Access: the laptop itself may do everything. Other devices need the access code, which
+  the QR code carries and a cookie keeps; it is made once and stored on the drive
+  (portable.json), so each phone joins once. Anyone else on the network sees "scan the code".
+- Safety on the laptop: forms are only accepted from shelfmark's own pages (Origin header)
+  and only under its own names (Host header), so another web page can't use the laptop's
+  browser to change the catalogue, including by DNS rebinding. Start, email and Stop are
+  laptop-only.
+- No Google key is used, whatever the computer's settings. Wikidata and Wikipedia work once
+  an email address is entered on the start page (they refuse anonymous apps).
+- Stop saves a database copy (SQLite's backup, so it is consistent), folds the write-ahead
+  log back in so the drive can be unplugged, and ends the program. A copy is also made on
+  start. The last ten portable copies are kept in snapshots/.
+- The QR code is made by segno (pure Python, no other dependencies).
+The server at home is unchanged: `shelfmark serve` uses none of this.

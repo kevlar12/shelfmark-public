@@ -98,3 +98,60 @@ def serve(
 
     typer.echo(f"shelfmark on http://{host}:{port}  (Ctrl+C to stop)")
     waitress_serve(create_app(data_dir), host=host, port=port, threads=4)
+
+
+@app.command()
+def portable(
+    data_dir: Annotated[Path, typer.Option("--data-dir", help="The catalogue's folder, on the drive.")],
+    port: Annotated[int, typer.Option(help="Port to try first; the next free one is used if it is taken.")] = 8095,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the start page in the browser.")] = True,
+) -> None:
+    """Run from a USB drive: phones on the same Wi-Fi join by scanning a QR code."""
+    import os
+    import socket
+    import threading
+    import webbrowser
+
+    from waitress import create_server
+
+    from shelfmark.core import portable as portable_tools
+    from shelfmark.web import create_app
+
+    paths = get_paths(data_dir)
+    paths.ensure_folders()
+    settings = portable_tools.load_settings(paths)
+    os.environ.pop("GOOGLE_BOOKS_API_KEY", None)        # never a key from this computer's settings
+    if settings.get("contact"):
+        os.environ["SHELFMARK_CONTACT"] = settings["contact"]
+    else:
+        os.environ.pop("SHELFMARK_CONTACT", None)
+
+    portable_tools.backup(paths, "start")
+    info = portable_tools.Portable(
+        access_code=settings["access_code"], port=portable_tools.free_port(port),
+        lan_address=portable_tools.lan_address(), hostname=socket.gethostname().split(".")[0],
+        settings_file=paths.data_dir / portable_tools.SETTINGS_FILE)
+    server = create_server(create_app(paths.data_dir, portable=info), host="0.0.0.0", port=info.port, threads=4)
+
+    stopping = threading.Lock()
+
+    def stop() -> None:
+        if not stopping.acquire(blocking=False):
+            return
+        typer.echo("Saving a copy of the catalogue...")
+        portable_tools.backup(paths, "stop")
+        portable_tools.settle(paths)
+        typer.echo("ShelfMark has stopped. The drive can be unplugged.")
+        os._exit(0)
+
+    info.stop = stop
+    typer.echo(f"ShelfMark is running. On this computer: {info.local_url}/start")
+    if info.lan_address:
+        typer.echo(f"Phones on the same Wi-Fi: scan the code on the start page ({info.lan_address}:{info.port}).")
+    typer.echo("Keep this window open. To finish, press Stop on the start page (or Ctrl+C here).")
+    if open_browser:
+        threading.Timer(0.6, webbrowser.open, [f"{info.local_url}/start"]).start()
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        stop()

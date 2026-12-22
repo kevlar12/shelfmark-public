@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% set locked = true %}
+{% block title %}ShelfMark{% endblock %}
+{% block content %}
+<h1>{{ "This link has expired" if wrong else "Scan the code to join" }}</h1>
+<p>{% if wrong %}This code doesn't match. {% endif %}To use ShelfMark on this device, open the start page on the
+computer where ShelfMark is running, and scan the square code with this device's camera.</p>
+{% endblock %}
