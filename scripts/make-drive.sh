@@ -31,9 +31,18 @@ mkdir -p "$PROG"
 rm -rf "$PROG/app.new"
 mkdir -p "$PROG/app.new"
 git archive HEAD pyproject.toml uv.lock README.md LICENSE src | tar -x -C "$PROG/app.new"
-echo "$(git rev-parse --short HEAD) $(date -u +%Y%m%dT%H%M%SZ)" > "$PROG/app.new/BUILD"
+# The exact Python version, not just "3.12": uv would otherwise run Python through a
+# version-less link folder, and Windows Firewall's "Allow" (given for the real folder)
+# would not match the program that listens, so phones could not connect.
+PYTHON_VERSION="$(uv python list 3.12 --only-downloads --output-format json | python3 -c '
+import json, sys
+found = [p["version"] for p in json.load(sys.stdin) if p.get("implementation") == "cpython"]
+print(found[0] if found else "3.12")')"
+echo "$PYTHON_VERSION" > "$PROG/app.new/PYTHON"
+echo "$(git rev-parse --short HEAD) python-$PYTHON_VERSION $(date -u +%Y%m%dT%H%M%SZ)" > "$PROG/app.new/BUILD"
 rm -rf "$PROG/app"
 mv "$PROG/app.new" "$PROG/app"
+echo "    Python $(cat "$PROG/app/PYTHON")"
 
 echo "2/4 uv $UV_VERSION for Mac, Windows and Linux"
 fetch() {                      # fetch <folder name> <release file>

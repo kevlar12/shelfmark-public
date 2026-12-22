@@ -35,7 +35,11 @@ if not "%NEW%"=="%OLD%" (
     echo Getting ShelfMark ready on this computer. The first time this needs internet and takes a minute or two.
     if exist "%HERE%\env" rmdir /s /q "%HERE%\env"
 )
-"%HERE%\uv.exe" sync --quiet --frozen --no-dev --no-editable --project "%APP%" --python 3.12
+rem The exact Python version (see make-drive.sh): with just "3.12", Windows Firewall's
+rem "Allow" would not match the program that listens, and phones could not connect.
+set "PYVER=3.12"
+if exist "%APP%\PYTHON" set /p PYVER=<"%APP%\PYTHON"
+"%HERE%\uv.exe" sync --quiet --frozen --no-dev --no-editable --project "%APP%" --python %PYVER%
 if errorlevel 1 (
     echo.
     echo ShelfMark could not get ready. Check this computer is connected to the internet, then try again.
