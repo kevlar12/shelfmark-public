@@ -111,6 +111,9 @@
     @media (hover: none) { .range-hint { display: none; } }
     form.same-book { margin-top: .45rem; display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; }
     form.same-book label.check { margin: 0; }
+    .portable-box { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: .8rem 1rem; margin: 1rem 0; }
+    .portable-box h2 { margin-top: 0; }
+    .qr svg { width: 15rem; height: 15rem; max-width: 100%; display: block; }
     label.readflag { display: inline-flex; margin: 0; cursor: pointer; }
     .pager { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .4rem; }
     .pager .button { min-width: 2.6rem; text-align: center; font-size: 1.3rem; line-height: 1; padding: .35rem .7rem; }
@@ -134,8 +137,8 @@
 <body>
   <header>
     <a href="{{ url_for('library') }}">ShelfMark</a>
-    <nav><a href="{{ url_for('series_index') }}">Series</a> <a href="{{ url_for('authors_index') }}">Authors</a> <a href="{{ url_for('sets_index') }}">Sets</a></nav>
-    <a class="add-book" href="{{ url_for('add') }}" aria-label="Add book">+ Add<span class="wide"> book</span></a>
+    {% if not locked %}<nav><a href="{{ url_for('series_index') }}">Series</a> <a href="{{ url_for('authors_index') }}">Authors</a> <a href="{{ url_for('sets_index') }}">Sets</a>{% if portable_local %} <a href="{{ url_for('portable_start') }}">Start page</a>{% endif %}</nav>
+    <a class="add-book" href="{{ url_for('add') }}" aria-label="Add book">+ Add<span class="wide"> book</span></a>{% endif %}
   </header>
   <main>
     {% for message in get_flashed_messages() %}<div class="flash">{{ message }}</div>{% endfor %}
