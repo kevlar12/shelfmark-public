@@ -18,6 +18,9 @@ The first time, the computer may ask:
   If the Mac says the file "can't be opened", right-click it, choose Open, then Open again.
 Allowing is what lets your phone connect.
 
+If the phone can't connect: check it is on the same Wi-Fi, and turn off any VPN on the
+computer while using ShelfMark (then stop and start ShelfMark again).
+
 To use your phone
 -----------------
 On the start page there is a square code. Connect your phone to the same Wi-Fi as
