@@ -38,6 +38,7 @@ Everything goes into one SQLite file, with the photos next to it.
 
 | File | What it covers |
 |---|---|
+| [docs/install.md](docs/install.md) | Installing: on a USB drive or a home server; updates and backups |
 | [docs/concept.md](docs/concept.md) | Goal, workflow, architecture, roadmap |
 | [docs/data-model.md](docs/data-model.md) | Entities, relationships, provenance |
 | [docs/decisions.md](docs/decisions.md) | Every design decision, and why |
@@ -49,6 +50,9 @@ Everything goes into one SQLite file, with the photos next to it.
 
 It runs in Docker on a home server. I reach it over Tailscale; it has no logins,
 so it should only be reachable from your own devices.
+
+The simplest way is `scripts/install.sh`, which asks a few questions and does the rest:
+see [docs/install.md](docs/install.md). By hand:
 
 ```sh
 cp .env.example .env              # then edit it: see the settings below
@@ -111,7 +115,8 @@ Wi-Fi join by scanning a QR code on the laptop's start page. The catalogue stays
   scripts/make-drive.sh --kit                     # build the drive kit zip, for a release
   ```
 
-See `READ ME FIRST.txt` on the drive, [docs/releasing.md](docs/releasing.md), and decisions D34, D35 and D37.
+Step by step: [docs/install.md](docs/install.md). See also `READ ME FIRST.txt` on the drive,
+[docs/releasing.md](docs/releasing.md), and decisions D34, D35 and D37.
 
 ## Outside services
 
