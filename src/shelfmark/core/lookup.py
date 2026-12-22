@@ -137,13 +137,19 @@ def _cached(conn: sqlite3.Connection, source: str, isbn13: str):
     return (row[0], json.loads(row[1])) if row and row[1] else None
 
 
+SOURCE_NAMES = {"googlebooks": "Google Books", "openlibrary": "Open Library"}
+
+
 def _fetch(conn, client: httpx.Client, source: str, url: str, params: dict, isbn13: str):
     """Ask one service. Store what came back. Return (record_id, raw dict or None, error or None)."""
     try:
         response = client.get(url, params=params)
         status = response.status_code
         raw = response.json() if status == 200 else None
-        error = None if status == 200 else f"{source}: HTTP {status}"
+        error = None if status == 200 else (
+            f"{SOURCE_NAMES.get(source, source)} is busy just now (too many requests); "
+            "the other sources were used. Look up again later to try it." if status == 429
+            else f"{source}: HTTP {status}")
     except (httpx.HTTPError, ValueError) as exc:
         status, raw, error = None, None, f"{source}: {exc.__class__.__name__}"
     with conn:

@@ -112,7 +112,7 @@ def portable(
     import threading
     import webbrowser
 
-    from waitress import create_server
+    import signal
 
     from shelfmark.core import portable as portable_tools
     from shelfmark.web import create_app
@@ -131,7 +131,7 @@ def portable(
         access_code=settings["access_code"], port=portable_tools.free_port(port),
         lan_address=portable_tools.lan_address(), hostname=socket.gethostname().split(".")[0],
         settings_file=paths.data_dir / portable_tools.SETTINGS_FILE)
-    server = create_server(create_app(paths.data_dir, portable=info), host="0.0.0.0", port=info.port, threads=4)
+    server = portable_tools.make_server(create_app(paths.data_dir, portable=info), info.port)
 
     stopping = threading.Lock()
 
@@ -145,6 +145,9 @@ def portable(
         os._exit(0)
 
     info.stop = stop
+    for name in ("SIGTERM", "SIGHUP"):          # the window closed (Mac, Linux): still save a copy
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_: stop())
     typer.echo(f"ShelfMark is running. On this computer: {info.local_url}/start")
     if info.lan_address:
         typer.echo(f"Phones on the same Wi-Fi: scan the code on the start page ({info.lan_address}:{info.port}).")

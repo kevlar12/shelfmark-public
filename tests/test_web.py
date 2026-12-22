@@ -71,7 +71,7 @@ def test_barcode_close_up_fills_the_form(client):
     page = start(client, barcode=photo(ISBN)).get_data(as_text=True)
     assert f"ISBN {ISBN} read from the barcode" in page
     assert 'value="Consider Phlebas"' in page
-    assert "Lookup problem: googlebooks: HTTP 429" in page
+    assert "Lookup problem: Google Books is busy just now" in page
 
 
 def test_typed_isbn10_is_accepted(client):

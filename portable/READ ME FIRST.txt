@@ -1,0 +1,35 @@
+ShelfMark: a catalogue of your books
+====================================
+
+To start
+--------
+Mac:      double-click "Start ShelfMark (Mac)"
+Windows:  double-click "Start ShelfMark (Windows)"
+
+A window opens and stays open while ShelfMark runs. Leave it open.
+Your web browser then shows the ShelfMark start page.
+
+The first time on each computer, ShelfMark needs internet and takes a minute or two
+to get ready. After that it starts quickly.
+
+The first time, the computer may ask:
+- Windows: "Allow access" for Python on private networks. Choose Allow.
+- Mac: whether "python" may accept incoming network connections. Choose Allow.
+  If the Mac says the file "can't be opened", right-click it, choose Open, then Open again.
+Allowing is what lets your phone connect.
+
+To use your phone
+-----------------
+On the start page there is a square code. Connect your phone to the same Wi-Fi as
+the computer, open the phone's camera and point it at the code, then tap the link.
+Each phone needs this only once.
+
+When you've finished
+--------------------
+Press "Stop ShelfMark" on the start page, and wait for "ShelfMark has stopped".
+Then you can unplug the drive.
+
+What's on this drive
+--------------------
+ShelfMark-data   your catalogue and photos. Don't move or rename it.
+.shelfmark       the program. Don't change it.
