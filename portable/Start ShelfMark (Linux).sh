@@ -18,7 +18,8 @@ if [ "$(cat "$HERE/build" 2>/dev/null)" != "$(cat "$APP/BUILD")" ]; then
     echo "Getting ShelfMark ready on this computer. The first time this needs internet and takes a minute or two."
     rm -rf "$HERE/env"
 fi
-if ! "$HERE/uv" sync --quiet --frozen --no-dev --no-editable --project "$APP" --python 3.12; then
+PYTHON_VERSION="$(cat "$APP/PYTHON" 2>/dev/null || echo 3.12)"     # exact version: see make-drive.sh
+if ! "$HERE/uv" sync --quiet --frozen --no-dev --no-editable --project "$APP" --python "$PYTHON_VERSION"; then
     echo "ShelfMark could not get ready. Check this computer is connected to the internet, then try again."
     exit 1
 fi
