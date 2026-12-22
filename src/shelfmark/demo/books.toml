@@ -1,0 +1,194 @@
+# ShelfMark demo catalogue.
+#
+# Public-domain works. The titles, authors, years and series order are real; the publisher
+# ("Demo Press"), the copies, places, loans and covers are invented for the demo.
+# No ISBNs: real ones belong to real editions.
+#
+# `synopsis` and `about` are left empty on purpose, to be written by a person.
+# After editing this file, run `shelfmark demo` again on an empty folder.
+
+[[book]]
+title = "Os Lusíadas"
+authors = ["Luís de Camões"]
+language = "por"
+first_published_year = 1572
+pages = 512
+place = "Home"
+location = "Study"
+read = true
+synopsis = ""
+about = ""
+
+[[book]]
+title = "Mensagem"
+authors = ["Fernando Pessoa"]
+language = "por"
+first_published_year = 1934
+pages = 112
+place = "Home"
+location = "Study"
+read = true
+synopsis = ""
+about = ""
+
+[[book]]
+title = "O Primo Basílio"
+authors = ["Eça de Queirós"]
+language = "por"
+first_published_year = 1878
+pages = 448
+place = "Holiday house"
+location = "Shelf 1"
+synopsis = ""
+about = ""
+
+[[book]]
+title = "Os Maias"
+authors = ["Eça de Queirós"]
+language = "por"
+first_published_year = 1888
+pages = 720
+place = "Holiday house"
+location = "Shelf 1"
+read = true
+synopsis = ""
+about = ""
+
+[[book]]
+title = "The Time Machine"
+authors = ["H. G. Wells"]
+language = "eng"
+first_published_year = 1895
+pages = 128
+place = "Home"
+location = "Living room"
+read = true
+synopsis = ""
+about = ""
+
+[[book]]
+title = "Moby-Dick"
+authors = ["Herman Melville"]
+language = "eng"
+first_published_year = 1851
+pages = 656
+place = "Home"
+location = "Living room"
+synopsis = ""
+about = ""
+
+[[book]]
+title = "Frankenstein"
+subtitle = "or, The Modern Prometheus"
+authors = ["Mary Shelley"]
+language = "eng"
+first_published_year = 1818
+pages = 288
+place = "Home"
+location = "Living room"
+read = true
+synopsis = ""
+about = ""
+
+[[book]]
+title = "Dracula"
+authors = ["Bram Stoker"]
+language = "eng"
+first_published_year = 1897
+pages = 448
+place = "Home"
+location = "Living room"
+lent_to = "Ana"
+lent_since = "2025"
+synopsis = ""
+about = ""
+
+[[book]]
+title = "The Odyssey"
+authors = ["Homer"]
+translators = ["Alexander Pope"]
+illustrators = ["John Flaxman"]
+language = "eng"
+original_title = "Odysseia"
+original_language = "grc"
+pages = 544
+format = "hardback"
+place = "Home"
+location = "Study"
+synopsis = ""
+about = ""
+
+[[book]]
+title = "A Study in Scarlet"
+authors = ["Arthur Conan Doyle"]
+language = "eng"
+first_published_year = 1887
+story_series = "Sherlock Holmes"
+story_number = "1"
+pages = 160
+place = "Home"
+location = "Bedroom"
+read = true
+synopsis = ""
+about = ""
+
+[[book]]
+title = "The Sign of the Four"
+authors = ["Arthur Conan Doyle"]
+language = "eng"
+first_published_year = 1890
+story_series = "Sherlock Holmes"
+story_number = "2"
+pages = 176
+place = "Home"
+location = "Bedroom"
+synopsis = ""
+about = ""
+
+[[book]]
+title = "The Hound of the Baskervilles"
+authors = ["Arthur Conan Doyle"]
+language = "eng"
+first_published_year = 1902
+story_series = "Sherlock Holmes"
+story_number = "5"          # fifth Holmes book, after two story collections: a gap, as in real shelves
+pages = 256
+place = "Home"
+location = "Bedroom"
+synopsis = ""
+about = ""
+
+[[book]]
+title = "Pride and Prejudice"
+authors = ["Jane Austen"]
+language = "eng"
+first_published_year = 1813
+pages = 432
+read = true
+synopsis = ""
+about = ""
+
+[[book]]
+title = "Emma"
+authors = ["Jane Austen"]
+language = "eng"
+first_published_year = 1815
+pages = 480
+synopsis = ""
+about = ""
+
+[[book]]
+title = "Persuasion"
+authors = ["Jane Austen"]
+language = "eng"
+first_published_year = 1817
+pages = 272
+synopsis = ""
+about = ""
+
+# A box set: its place and shelf apply to the books in it.
+[[set]]
+title = "Jane Austen: Three Novels"
+place = "Home"
+location = "Study"
+books = ["Pride and Prejudice", "Emma", "Persuasion"]

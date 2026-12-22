@@ -83,6 +83,20 @@ uv run shelfmark serve --host 0.0.0.0
 
 Backup, after a cataloguing session: `scripts/backup-usb.sh /media/<user>/<DRIVE>`.
 
+## Demo catalogue
+
+To try ShelfMark without your own books, or to take screenshots:
+
+```sh
+uv run shelfmark demo --data-dir /tmp/shelfmark-demo
+uv run shelfmark serve --data-dir /tmp/shelfmark-demo
+```
+
+Fifteen public-domain books (Camões, Pessoa, Eça, Wells, Shelley, Conan Doyle, Austen…) with
+places, shelves, a loan, a story series and a box set. No internet is needed. The covers are
+drawn by plain code: rectangles, lines and text. No ISBNs, and the publisher is made up
+("Demo Press"). The list is in `src/shelfmark/demo/books.toml`; see decision D38.
+
 ## Portable version
 
 ShelfMark can also run from a USB drive, for someone who catalogues on their phone and has
