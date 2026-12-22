@@ -27,7 +27,7 @@ from shelfmark.core import blurbs, catalogue, db, export, isbn as isbn_tools, pe
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core import porbase as porbase_module
-from shelfmark.core.lookup import lookup, match_existing
+from shelfmark.core.lookup import lookup, match_existing, source_names
 from shelfmark.core.photos import VIEWS, open_upright, prepare
 
 REQUIRED_VIEWS = ("front", "back")
@@ -506,7 +506,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             book.update(result.values)
             sources = result.sources
             if result.found_in:
-                notes.append("Pre-filled from " + " and ".join(result.found_in) + ". Please check.")
+                notes.append(f"Pre-filled from {source_names(result.found_in)}. Please check.")
             else:
                 notes.append("No details found for this ISBN. Please fill in the form.")
             notes += [f"Lookup problem: {e}" for e in result.errors]
