@@ -33,6 +33,8 @@ The first time on each computer, ShelfMark needs internet and a minute or two to
 **To connect a phone:** put it on the same Wi-Fi as the laptop, point its camera at the
 QR code on the start page, and tap the link. Each phone needs this once.
 
+![The start page on the laptop, with the QR code for phones](screenshots/start.png)
+
 **When you've finished:** on the laptop, press **Stop ShelfMark** on the start page and wait for
 "ShelfMark has stopped". Then unplug the drive.
 
