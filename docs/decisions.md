@@ -326,3 +326,9 @@ stamp has changed (scripts/make-drive.sh writes it), runs `uv sync`, then `shelf
 make-drive.sh copies only committed files, checks every uv download against its published
 SHA-256, writes Windows line endings for the .bat, and never touches an existing ShelfMark-data.
 Tested here from a fresh home folder: first start, an update, and an offline start.
+The address in the QR code is the one this computer uses to reach the internet. With a VPN on
+(and especially a kill switch, which also blocks the local network) that is the VPN's, which
+phones can't reach: the start page and the read-me say to turn the VPN off while using ShelfMark.
+The launchers ask uv for the exact Python version (written by make-drive.sh in PYTHON), so the
+program Windows Firewall allowed is the one that listens, not a version-less link folder to it.
+make-drive.sh keeps a uv that is already on the drive and identical, since USB sticks write slowly.

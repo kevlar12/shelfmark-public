@@ -52,21 +52,22 @@ fetch() {                      # fetch <folder name> <release file>
     curl -fsSL -o "$tmp/$asset" "$url"
     curl -fsSL -o "$tmp/$asset.sha256" "$url.sha256"
     (cd "$tmp" && sha256sum --quiet -c "$asset.sha256")
-    rm -rf "$PROG/uv/$name"
-    mkdir -p "$PROG/uv/$name"
+    mkdir -p "$tmp/out"
     case "$asset" in
-        *.zip) python3 - "$tmp/$asset" "$PROG/uv/$name" <<'PY'
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as z:
-    with open(f"{sys.argv[2]}/uv.exe", "wb") as out:
-        out.write(z.read("uv.exe"))
-PY
-        ;;
-        *) tar -xzf "$tmp/$asset" -C "$PROG/uv/$name" --strip-components=1 --wildcards '*/uv'
-           chmod +x "$PROG/uv/$name/uv" ;;
+        *.zip) python3 -c 'import sys, zipfile; open(sys.argv[2] + "/uv.exe", "wb").write(zipfile.ZipFile(sys.argv[1]).read("uv.exe"))' "$tmp/$asset" "$tmp/out" ;;
+        *) tar -xzf "$tmp/$asset" -C "$tmp/out" --strip-components=1 --wildcards '*/uv' ;;
     esac
+    local file; file="$(ls "$tmp/out")"
+    if cmp -s "$tmp/out/$file" "$PROG/uv/$name/$file"; then
+        echo "    $name: checked, already on the drive"      # USB sticks are slow to write: skip it
+    else
+        rm -rf "$PROG/uv/$name"
+        mkdir -p "$PROG/uv/$name"
+        cp "$tmp/out/$file" "$PROG/uv/$name/$file"
+        chmod +x "$PROG/uv/$name/$file" 2>/dev/null || true
+        echo "    $name: checked, copied"
+    fi
     rm -rf "$tmp"
-    echo "    $name: checked"
 }
 fetch mac-arm64     uv-aarch64-apple-darwin.tar.gz
 fetch mac-x64       uv-x86_64-apple-darwin.tar.gz
