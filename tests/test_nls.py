@@ -188,14 +188,14 @@ def test_search_with_fewer_hits_than_asked(ztest):
 
 
 def test_unreachable_server_raises(monkeypatch):
-    if not shutil.which("yaz-client"):
-        pytest.skip("yaz is not installed")
     monkeypatch.setattr(nls, "SERVER", "localhost:1/Default")
     with pytest.raises(nls.NlsError):
         nls.search("@attr 1=4 x")
 
 
-def test_missing_yaz_raises(monkeypatch):
-    monkeypatch.setattr(nls.shutil, "which", lambda name: None)
-    with pytest.raises(nls.NlsError, match="not installed"):
+def test_search_errors_become_nls_errors(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise nls.z3950.Z3950Error("diagnostic 109: NoSuchDatabase")
+    monkeypatch.setattr(nls.z3950, "search", refuse)
+    with pytest.raises(nls.NlsError, match="109"):
         nls.search("@attr 1=4 x")

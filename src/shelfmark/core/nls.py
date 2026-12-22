@@ -4,8 +4,8 @@ NLS gets a legal deposit copy of every UK book, and its catalogue includes the
 British National Bibliography (BNB). Its Z39.50 server is open: no login.
 BNB records may be downloaded one by one for non-commercial cataloguing.
 
-Z39.50 is an old library protocol, not HTTP, so this module runs `yaz-client`
-(from the `yaz` package) and reads the MARC records it saves. MARC is the library
+Z39.50 is an old library protocol, not HTTP; shelfmark speaks it with its own small
+client (core/z3950.py) and reads the MARC records it returns. MARC is the library
 record format: numbered fields such as 245 (title) and 100 (author), each with
 lettered subfields ($a, $b, ...).
 
@@ -21,14 +21,11 @@ import io
 import json
 import os
 import re
-import shutil
-import subprocess
-import tempfile
 import unicodedata
-from pathlib import Path
 
 import pymarc
 
+from shelfmark.core import iso5426, z3950
 from shelfmark.core import isbn as isbn_tools
 
 SERVER = os.environ.get("SHELFMARK_Z3950", "nls.alma.exlibrisgroup.com:1921/44NLS_INST")
@@ -37,7 +34,7 @@ MAX_RECORDS = 8
 
 
 class NlsError(Exception):
-    """The catalogue could not be asked (not installed, unreachable, timed out)."""
+    """The catalogue could not be asked (unreachable, refused, timed out)."""
 
 
 # ---------------------------------------------------------------- talking to the server
@@ -47,12 +44,21 @@ def _quote(text: str) -> str:
     return '"' + re.sub(r'["\\{}]', " ", text).strip() + '"'
 
 
-def read_records(data: bytes) -> list[pymarc.Record]:
+def read_records(data: bytes, charset: str | None = None) -> list[pymarc.Record]:
     """MARC records from ISO 2709 bytes (MARC 21 or UNIMARC).
 
-    Each record is read as UTF-8 if it is valid UTF-8, otherwise as Latin-1:
+    With charset 'ISO5426', the text is decoded from ISO 5426 (PORBASE over Z39.50).
+    Otherwise each record is read as UTF-8 if it is valid UTF-8, else as Latin-1:
     Portuguese catalogues send Latin-1 even when the record says otherwise.
     """
+    if charset and charset.upper().replace("-", "") == "ISO5426":
+        records = []
+        for chunk in _chunks(data):
+            try:
+                records.append(_composed(_raw_record(chunk, iso5426.decode)))
+            except Exception:
+                continue                     # a damaged record: skip it, as for the others
+        return records
     records = []
     for chunk in data.split(b"\x1d"):
         chunk = chunk.strip(b"\r\n")
@@ -88,30 +94,21 @@ def _composed(record: pymarc.Record) -> pymarc.Record:
     return record
 
 
-def to_utf8(data: bytes, charset: str) -> bytes:
-    """Convert MARC records from an old library character set (e.g. ISO5426) to UTF-8, with yaz-marcdump.
-
-    yaz-marcdump rewrites each record properly (lengths and directory), which a plain
-    text conversion of the bytes would break.
-    """
-    if not shutil.which("yaz-marcdump"):
-        raise NlsError("yaz-marcdump is not installed")
-    with tempfile.TemporaryDirectory() as folder:
-        source = Path(folder) / "in.mrc"
-        source.write_bytes(data)
-        run = subprocess.run(["yaz-marcdump", "-f", charset, "-t", "UTF-8", "-o", "marc", str(source)],
-                             capture_output=True, timeout=TIMEOUT)
-        if run.returncode != 0:
-            raise NlsError(f"could not convert records from {charset}")
-        return run.stdout
+def _chunks(data: bytes) -> list[bytes]:
+    out = []
+    for chunk in data.split(b"\x1d"):
+        chunk = chunk.strip(b"\r\n")
+        if len(chunk) >= 24:
+            out.append(chunk + b"\x1d")
+    return out
 
 
-def _latin1_record(chunk: bytes) -> pymarc.Record:
-    """Read a record whose text is Latin-1: parse it as raw bytes, then decode each value."""
+def _raw_record(chunk: bytes, decode) -> pymarc.Record:
+    """Read a record whose text is not UTF-8: parse it as raw bytes, then decode each value."""
     raw = pymarc.Record(data=chunk, to_unicode=False)
-    text = lambda v: v.decode("iso8859-1") if isinstance(v, bytes) else v
+    text = lambda v: decode(v) if isinstance(v, bytes) else v
     record = pymarc.Record(force_utf8=True)
-    record.leader = pymarc.Leader(text(str(raw.leader)))
+    record.leader = pymarc.Leader(text(str(raw.leader) if not isinstance(raw.leader, bytes) else raw.leader))
     for f in raw.fields:
         if f.is_control_field():
             record.add_field(pymarc.Field(tag=f.tag, data=text(f.data)))
@@ -122,33 +119,22 @@ def _latin1_record(chunk: bytes) -> pymarc.Record:
     return record
 
 
+def _latin1_record(chunk: bytes) -> pymarc.Record:
+    return _raw_record(chunk, lambda v: v.decode("iso8859-1"))
+
+
 def search(pqf: str, limit: int = MAX_RECORDS, server: str | None = None,
            syntax: str = "usmarc", charset: str | None = None) -> list[pymarc.Record]:
     """Run one search (in PQF, yaz's query language) and return up to `limit` MARC records.
 
-    Records are asked for one at a time, so a search with fewer hits than `limit`
-    simply returns what there is. `server` defaults to NLS; PORBASE passes its own,
-    with syntax 'unimarc' and charset 'ISO5426' (the character set its records use).
+    `server` defaults to NLS; PORBASE passes its own, with syntax 'unimarc' and
+    charset 'ISO5426' (the character set its records use over Z39.50).
     """
-    if not shutil.which("yaz-client"):
-        raise NlsError("yaz-client is not installed")
-    commands = [f"format {syntax}", f"find {pqf}"] + [f"show {n}" for n in range(1, limit + 1)] + ["quit"]
-    with tempfile.TemporaryDirectory() as folder:
-        out = Path(folder) / "records.mrc"
-        try:
-            # yaz-client also prints the records, in whatever character set they use:
-            # read that output leniently, it is only checked for the connection message.
-            run = subprocess.run(["yaz-client", "-m", str(out), server or SERVER], input="\n".join(commands) + "\n",
-                                 capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                 timeout=TIMEOUT)
-        except subprocess.TimeoutExpired:
-            raise NlsError("timed out") from None
-        if "Connecting...OK" not in run.stdout:
-            raise NlsError("could not connect")
-        if not out.exists():
-            return []
-        data = out.read_bytes()
-        return read_records(to_utf8(data, charset) if charset else data)
+    try:
+        data = z3950.search(server or SERVER, pqf, limit, syntax=syntax, timeout=TIMEOUT)
+    except z3950.Z3950Error as exc:
+        raise NlsError(str(exc)) from None
+    return read_records(b"".join(data), charset)
 
 
 def by_isbn(isbn13: str) -> list[pymarc.Record]:
