@@ -146,3 +146,20 @@ def test_normal_mode_is_unchanged(drive):
     client = create_app(drive.data_dir, lookup_client=object()).test_client()
     assert phone_get(client, "/").status_code == 200          # the server at home has no access code
     assert client.get("/start").status_code == 404
+
+
+def test_server_listens_even_without_ipv6(monkeypatch):
+    calls = []
+    monkeypatch.setattr("waitress.create_server", lambda app, **kw: calls.append(kw) or "server")
+    monkeypatch.setattr(portable, "has_ipv6", lambda: False)
+    assert portable.make_server(object(), 8095) == "server"
+    monkeypatch.setattr(portable, "has_ipv6", lambda: True)
+    portable.make_server(object(), 8095)
+    assert [c["listen"] for c in calls] == ["0.0.0.0:8095", "0.0.0.0:8095 [::]:8095"]
+
+
+def test_a_real_server_starts_here():
+    """Whatever this computer has (no IPv6, in some containers), a server must start."""
+    port = portable.free_port(8600)
+    server = portable.make_server(lambda env, start: [], port)
+    server.close()

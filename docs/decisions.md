@@ -311,3 +311,18 @@ with a QR code; a phone on the same Wi-Fi scans it and is in. Choices:
   start. The last ten portable copies are kept in snapshots/.
 - The QR code is made by segno (pure Python, no other dependencies).
 The server at home is unchanged: `shelfmark serve` uses none of this.
+
+## D35 The portable drive: launchers, and Python on the computer
+
+A drive used on Mac and Windows is formatted exFAT, which cannot store the symbolic links a
+Python environment needs on a Mac; and a USB drive is slow at the thousands of small files
+Python reads when it starts. So the drive holds the catalogue (ShelfMark-data), the program
+(.shelfmark/app, the committed source) and uv for each system (.shelfmark/uv). Python and
+the packages are kept on each computer, in a cache folder (~/Library/Caches/ShelfMark,
+%LOCALAPPDATA%\ShelfMark, ~/.cache/shelfmark): made on the first start there (internet
+needed once), deletable at any time.
+Each launcher copies uv to that folder, rebuilds the environment when the drive's BUILD
+stamp has changed (scripts/make-drive.sh writes it), runs `uv sync`, then `shelfmark portable`.
+make-drive.sh copies only committed files, checks every uv download against its published
+SHA-256, writes Windows line endings for the .bat, and never touches an existing ShelfMark-data.
+Tested here from a fresh home folder: first start, an update, and an offline start.

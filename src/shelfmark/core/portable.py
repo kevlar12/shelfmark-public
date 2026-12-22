@@ -98,6 +98,26 @@ def free_port(preferred: int, tries: int = 20) -> int:
     raise OSError(f"no free port between {preferred} and {preferred + tries - 1}")
 
 
+def make_server(app, port: int, threads: int = 4):
+    """A waitress server on IPv4 and IPv6 (so 'localhost' works whichever one it means),
+    or IPv4 alone where the computer has no IPv6."""
+    from waitress import create_server
+    listen = f"0.0.0.0:{port} [::]:{port}" if has_ipv6() else f"0.0.0.0:{port}"
+    return create_server(app, listen=listen, threads=threads)
+
+
+def has_ipv6() -> bool:
+    """Whether this computer can open an IPv6 socket. Checked first: waitress would
+    otherwise hold the IPv4 port when IPv6 fails, and a second try would collide with it."""
+    if not socket.has_ipv6:
+        return False
+    try:
+        socket.socket(socket.AF_INET6, socket.SOCK_STREAM).close()
+        return True
+    except OSError:
+        return False
+
+
 def backup(paths: Paths, why: str) -> Path | None:
     """A consistent copy of the database in snapshots/, using SQLite's own backup.
 
