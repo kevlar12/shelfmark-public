@@ -357,3 +357,19 @@ came with it, for drives made either way:
 Downloaded files carry an "from the internet" mark, so Mac and Windows warn once on first
 start; the read-me says what to click. Drives prepared with make-drive.sh (as for family) don't.
 The version is now only in pyproject.toml; shelfmark.__version__ reads it. This is 0.2.0.
+
+## D38 A demo catalogue, with covers drawn by code
+
+`shelfmark demo --data-dir <folder>` fills an empty catalogue for trying ShelfMark and for the
+user guide's screenshots. It needs no internet and refuses a catalogue that already has books.
+- The books are public-domain works, listed in src/shelfmark/demo/books.toml. Titles, authors,
+  years and series order are real; the copies, places, loan and publisher ("Demo Press") are not.
+- No ISBNs: real ones belong to real editions, and made-up ones could collide with them. So no
+  barcode photos either. To be revisited when the screenshots are made.
+- Synopses and "About this edition" are left empty in the list, to be written by a person,
+  not generated.
+- Covers are drawn by Pillow's ImageDraw: a background, a frame, a band, lines and text, by fixed
+  rules. No image model or image generation of any kind, now or later. Colours go through a short
+  palette in list order, so the same list always gives the same covers.
+- Pillow's built-in font has no accents (Camões came out with boxes), so the demo carries
+  DejaVu Serif, cut down to Latin letters (58 KB), with its licence in FONT-LICENSE.txt.

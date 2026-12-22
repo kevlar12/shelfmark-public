@@ -158,3 +158,23 @@ def portable(
         server.run()
     except KeyboardInterrupt:
         stop()
+
+
+@app.command()
+def demo(
+    data_dir: Annotated[Path, typer.Option("--data-dir", help="An empty folder (or one with no books) for the demo.")],
+) -> None:
+    """Fill an empty catalogue with demo books: public-domain works with drawn covers."""
+    from shelfmark.demo import build
+
+    paths = get_paths(data_dir)
+    paths.ensure_folders()
+    with db.connect(paths.db) as conn:
+        db.migrate(conn)
+        try:
+            books, sets = build(conn, paths)
+        except ValueError as exc:
+            typer.echo(str(exc))
+            raise typer.Exit(1) from None
+    typer.echo(f"Demo catalogue made in {paths.data_dir}: {books} books, {sets} box set{'s' if sets != 1 else ''}.")
+    typer.echo(f"See it with: shelfmark serve --data-dir {paths.data_dir}")
