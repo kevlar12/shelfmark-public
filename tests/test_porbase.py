@@ -228,3 +228,12 @@ def test_translation_original_title_from_note():
     v = porbase.to_values(r)
     assert (v["original_language"], v["original_title"]) == ("nno", "Morgon og kveld")
     assert v["translators"] == ["Liliete Martins"]
+
+
+def test_non_sort_markers_sent_as_question_marks():
+    """How PORBASE's Z39.50 server writes non-sort markers: '?O ?século dos imbecis'."""
+    assert porbase._clean("?O ?s\u00e9culo dos imbecis") == "O s\u00e9culo dos imbecis"
+    assert porbase._clean("?Os ?Lus\u00edadas") == "Os Lus\u00edadas"
+    assert porbase._clean("?O ?ano da morte de Ricardo Reis") == "O ano da morte de Ricardo Reis"
+    assert porbase._clean("Quem? Onde?") == "Quem? Onde?"           # real question marks stay
+    assert porbase._clean("?") == "?"
