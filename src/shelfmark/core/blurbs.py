@@ -18,7 +18,8 @@ from shelfmark.core.lookup import google_description
 # Cheap filter for the library page's link; `candidates` does the real check.
 _MAYBE = ("SELECT count(DISTINCT e.edition_id) FROM edition e JOIN source_record r "
           "ON r.query_isbn13 = e.isbn13 AND r.source = 'googlebooks' AND r.found = 1 "
-          "WHERE coalesce(e.about, '') = '' AND r.raw_json LIKE '%\"description\"%'")
+          "WHERE coalesce(e.about, '') = '' AND r.raw_json LIKE '%\"description\"%' "
+          "AND EXISTS (SELECT 1 FROM copy c WHERE c.edition_id = e.edition_id)")
 
 
 def maybe_count(conn: sqlite3.Connection) -> int:

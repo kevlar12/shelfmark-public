@@ -82,7 +82,7 @@
     form.addEventListener('submit', function (e) {
       var cols = Array.prototype.filter.call(boxes, function (b) { return b.checked; })
                       .map(function (b) { return b.value; });
-      if (!cols.length) { e.preventDefault(); alert('Tick at least one column.'); return; }
+      if (!cols.length) { e.preventDefault(); ask('Tick at least one column.'); return; }
       try {
         localStorage.setItem(KEY, JSON.stringify({
           cols: cols, format: form.querySelector('input[name=format]:checked').value,

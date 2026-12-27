@@ -82,7 +82,8 @@
   <script>
     document.getElementById('about-to-synopsis').addEventListener('click', function () {
       var s = document.getElementById('synopsis'), a = document.getElementById('about');
-      if (!s.value.trim() || confirm('Replace the synopsis with the About text?')) s.value = a.value;
+      var copy = function () { s.value = a.value; };
+      if (!s.value.trim()) copy(); else ask('Replace the synopsis with the About text?', {ok: 'Replace'}, copy);
     });
   </script>
 

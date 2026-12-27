@@ -17,6 +17,7 @@ erDiagram
     CONTRIBUTOR ||--o{ EDITION_CONTRIBUTOR : ""
     EDITION ||--o{ COPY : "is held as"
     COPY ||--o{ IMAGE : "is shown in"
+    EDITION ||--o{ TRASH : "is kept for"
     BOX_SET ||--o{ COPY : "holds"
     BOX_SET ||--o{ IMAGE : "is shown in"
     COPY ||--o| ISBN_CAPTURE : "got its ISBN by"
@@ -63,6 +64,11 @@ would mean typing its details twice. Unlikely enough not to model.
 A photo of a copy or of a box set (exactly one of the two): `front`, `back`, `spine`, `imprint` or `barcode`, at most one of each. Extras use `other`.
 Photos are stored upright, as JPEG, at most 2000 px, with all EXIF removed (decision D14).
 `sha256` catches duplicate imports and files that change without notice.
+
+### Trash
+The recycle bin: a deleted copy, for 30 days. `data_json` holds its rows from `copy`, `image` and `isbn_capture`,
+and the place of its box set, so it can be put back as it was. Its edition and work stay in their tables, and its
+photos stay in its folder. Its code is not given to another book while it is there (decision D39).
 
 ### Series and series entry
 There are two kinds of series, because they attach at different levels:

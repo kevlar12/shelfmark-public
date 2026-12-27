@@ -21,9 +21,10 @@ from pathlib import Path
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template, request,
                    send_from_directory, url_for)
+from markupsafe import Markup
 
 from shelfmark.config import get_paths
-from shelfmark.core import blurbs, catalogue, db, export, isbn as isbn_tools, people, refill, wikidata, works
+from shelfmark.core import blurbs, catalogue, db, export, isbn as isbn_tools, people, refill, trash, wikidata, works
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core import porbase as porbase_module
@@ -91,6 +92,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         db.migrate(conn)
         with conn:
             catalogue.prune_orphans(conn)     # clear leftovers from older versions
+        trash.purge_expired(conn, paths)
 
     # ------------------------------------------------------------ template filters
 
@@ -223,6 +225,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
 
     @app.get("/")
     def library():
+        trash.purge_expired(conn(), paths)    # here too: a server can run for months without a restart
         filters = {k: request.args.get(k, "").strip() or None for k in catalogue.LIST_FILTERS}
         sort = request.args.get("sort", "recent")
         books = catalogue.list_books(conn(), sort=sort, **filters)
@@ -234,7 +237,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         context = {"sort": sort, **{k: v for k, v in filters.items() if v}}
         return render_template("library.html", books=books, total=total, filters=filters, context=context,
                                remove=remove, sort=sort, sorts=list(catalogue.SORTS), export_url=export_url, shows=SHOW_LABELS,
-                               blurbs_waiting=blurbs.maybe_count(conn()))
+                               blurbs_waiting=blurbs.maybe_count(conn()), in_bin=trash.count(conn()))
 
     @app.route("/blurbs", methods=["GET", "POST"])
     def blurbs_page():
@@ -751,7 +754,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         book = catalogue.load_book(conn(), code)
         if book is None:
             abort(404)
-        return render_template("book.html", book=book, views=VIEWS, nav=book_neighbours(code),
+        return render_template("book.html", book=book, views=VIEWS, nav=book_neighbours(code), keep_days=trash.KEEP_DAYS,
                                wiki_text=works.wikipedia(conn(), code),
                                synopsis_language=catalogue.language_name(book["language"]),
                                read_differs=[b for b in catalogue.same_book(conn(), code)
@@ -939,15 +942,47 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             return render_review(request.form.to_dict(), editing=code), 400
         if new.set_code and catalogue.find_set(conn(), new.set_code) is None:
             flash(f"No box set called '{new.set_code}', so the book was not put in one.")
-        catalogue.update_book(conn(), paths, code, new, uploads_from_request())
+        try:
+            catalogue.update_book(conn(), paths, code, new, uploads_from_request())
+        except ValueError as e:
+            flash(f"Not saved. {e}")
+            return render_review({**request.form.to_dict(), **{n: getattr(new, n) for n in LIST_FIELDS},
+                                  "photos": book["photos"]},
+                                 editing=code), 400
         flash("Changes saved.")
         return redirect(url_for("book_page", code=code))
 
     @app.post("/book/<code>/delete")
     def delete(code):
-        catalogue.delete_book(conn(), paths, code)
-        flash(f"Deleted {code}.")
+        """To the recycle bin, not gone yet."""
+        try:
+            title = trash.move(conn(), code)
+        except KeyError:
+            abort(404)
+        flash(Markup("Moved “{}” to the <a href=\"{}\">recycle bin</a>. You can restore it for {} days.")
+              .format(title, url_for("recycle_bin"), trash.KEEP_DAYS))
         return redirect(url_for("library"))
+
+    @app.get("/bin")
+    def recycle_bin():
+        trash.purge_expired(conn(), paths)
+        return render_template("bin.html", items=trash.items(conn()), keep_days=trash.KEEP_DAYS)
+
+    @app.post("/bin/<code>/restore")
+    def bin_restore(code):
+        try:
+            title = trash.restore(conn(), code)
+        except KeyError:
+            abort(404)
+        flash(f"Restored “{title}”.")
+        return redirect(url_for("book_page", code=code))
+
+    @app.post("/bin/delete")
+    def bin_delete():
+        """For good: the books listed in the form (one, or all that the page showed)."""
+        n = trash.purge(conn(), paths, request.form.getlist("code"))
+        flash(f"Deleted {n} book{'s' if n != 1 else ''} for good." if n else "Nothing to delete.")
+        return redirect(url_for("recycle_bin"))
 
     # ------------------------------------------------------------ portable mode
 

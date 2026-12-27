@@ -57,10 +57,16 @@ where in it. ShelfMark remembers what you typed before, so the next book is quic
 - **Write a synopsis** opens a box for a few lines about the book. One synopsis is shared
   by every copy of the book in the same language.
 - **Edit** changes anything, including the photos.
-- **Delete** removes the book and its photos. It asks first.
+- **Delete** moves the book to the recycle bin. It asks first.
 
 **Lending a book.** Press **Edit**, type a name in **Lent to**, and save. The book then
 shows "On loan to …" in the list. When it comes back, set **Status** to *Owned*.
+
+**Getting a deleted book back.** While there is something in the recycle bin, the library
+shows a **Recycle bin** link near the top. Press **Restore** and the book returns as it was,
+with its photos. After 30 days, books in the bin are removed for good.
+
+![The recycle bin](screenshots/bin.png)
 
 ## Series and box sets
 

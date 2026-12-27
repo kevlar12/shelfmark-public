@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from shelfmark.config import get_paths
-from shelfmark.core import db
+from shelfmark.core import db, trash
 from shelfmark.core.catalogue import (BatchChange, BookInput, SetInput, Upload, attach_to_set, batch_update,
                                       delete_set, detach_from_set, edit_series, list_books, list_series,
                                       list_sets, load_book, load_set, reorder_set, save_book, save_set,
@@ -60,7 +60,7 @@ def test_upgrade_from_version_2_keeps_photos(tmp_path):
     assert db.migrate(conn) == ["0003_box_sets.sql", "0004_nls_source.sql", "0005_porbase_source.sql", "0006_people_authority.sql",
                                    "0007_synopsis_and_about.sql", "0008_place_loans_read.sql",
                                    "0009_work_wikidata.sql", "0010_edition_wikidata.sql",
-                                   "0011_sort_title.sql"]
+                                   "0011_sort_title.sql", "0012_trash.sql"]
     assert [tuple(r) for r in conn.execute("SELECT copy_id, set_id, view, path FROM image")] == \
         [(copy, None, "front", "B000001/front.jpg")]
     assert load_book(conn, "B000001")["photos"] == {"front": "B000001/front.jpg"}
@@ -191,9 +191,8 @@ def test_detach_and_delete_keep_books_and_location(env):
 def test_deleting_a_book_leaves_its_set(env):
     conn, paths = env
     hobbit, fotr, *_ = tolkien(conn, paths)
-    from shelfmark.core.catalogue import delete_book
     code = save_set(conn, paths, SetInput(title="Set"), members=[hobbit, fotr])
-    delete_book(conn, paths, hobbit)
+    trash.move(conn, hobbit)
     assert [b["copy_code"] for b in load_set(conn, code)["books"]] == [fotr]
 
 

@@ -103,7 +103,7 @@
   {% if book.isbn13 %}<a class="button secondary" href="{{ url_for('lookup_again', code=book.copy_code, back=url_for('book_page', code=book.copy_code)) }}">Look up again</a>{% endif %}
   {% if wiki_on and not wiki_text.work_linked %}<a class="button secondary" href="{{ url_for('book_wikipedia', code=book.copy_code, back=request.full_path) }}">Find on Wikipedia</a>{% endif %}
   <form method="post" action="{{ url_for('delete', code=book.copy_code) }}"
-        onsubmit="return confirm('Delete {{ book.copy_code }} and its photos?');">
+        data-confirm="Move “{{ book.title }}” ({{ book.copy_code }}) to the recycle bin? You can restore it for {{ keep_days }} days." data-ok="Delete">
     <button class="danger" type="submit">Delete</button>
   </form>
 </div>

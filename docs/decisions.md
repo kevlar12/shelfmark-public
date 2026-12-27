@@ -373,3 +373,17 @@ user guide's screenshots. It needs no internet and refuses a catalogue that alre
   palette in list order, so the same list always gives the same covers.
 - Pillow's built-in font has no accents (Camões came out with boxes), so the demo carries
   DejaVu Serif, cut down to Latin letters (58 KB), with its licence in FONT-LICENSE.txt.
+
+## D39 A recycle bin for books
+
+Deleting a book moves it to a recycle bin, where it can be restored for 30 days.
+- The copy's rows move to their own table (`trash`, as JSON) instead of getting a "deleted" flag.
+  With a flag, every list, count and search would have to leave deleted books out, and one
+  forgotten query would show them. This way only the clean-up of unused editions and the
+  next book code need to know about the bin.
+- JSON rather than a copy of each table: the rows live at most 30 days, and later migrations
+  don't have to change two sets of tables.
+- Expired books are removed when ShelfMark starts and when the library is opened, so it needs no timer.
+- An ISBN belongs to one edition, also while its book is in the bin. Giving it to another book is
+  refused, with a message saying where it is.
+- Box sets don't go to the bin: deleting one only undoes the grouping, and its books stay.

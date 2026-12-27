@@ -6,8 +6,8 @@ import pytest
 from PIL import Image
 
 from shelfmark.config import get_paths
-from shelfmark.core import db
-from shelfmark.core.catalogue import (BookInput, Upload, book_input_from, delete_book,
+from shelfmark.core import db, trash
+from shelfmark.core.catalogue import (BookInput, Upload, book_input_from,
                                       list_books, load_book, save_book, update_book)
 from shelfmark.core.photos import prepare
 
@@ -35,9 +35,9 @@ def env(tmp_path):
     conn.close()
 
 
-def test_schema_is_at_version_11(env):
+def test_schema_is_at_version_12(env):
     conn, _ = env
-    assert db.schema_version(conn) == 11
+    assert db.schema_version(conn) == 12
 
 
 def test_photo_is_resized_upright_and_stripped(tmp_path):
@@ -123,7 +123,8 @@ def test_update_and_replace_photo(env):
 def test_delete_removes_copy_and_photos(env):
     conn, paths = env
     code = save_book(conn, paths, BookInput(title="T"), {"front": Upload(jpeg())})
-    delete_book(conn, paths, code)
+    trash.move(conn, code)
+    trash.purge(conn, paths, [code])
     assert load_book(conn, code) is None
     assert not (paths.images / code).exists()
 

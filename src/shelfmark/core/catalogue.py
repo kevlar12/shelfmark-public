@@ -86,9 +86,11 @@ class Upload:
 
 # ---------------------------------------------------------------- helpers
 
-def _next_copy_code(conn: sqlite3.Connection) -> str:
-    last = conn.execute("SELECT max(copy_id) FROM copy").fetchone()[0] or 0
-    return f"B{last + 1:06d}"
+def _next_copy(conn: sqlite3.Connection) -> tuple[int, str]:
+    """The next copy's id and code. A book in the recycle bin keeps its own, to come back to."""
+    last = conn.execute("SELECT max(copy_id) FROM (SELECT copy_id FROM copy UNION ALL "
+                        "SELECT copy_id FROM trash)").fetchone()[0] or 0
+    return last + 1, f"B{last + 1:06d}"
 
 
 def _contributor_id(conn: sqlite3.Connection, name: str) -> int:
@@ -311,9 +313,11 @@ def prune_orphans(conn: sqlite3.Connection) -> None:
 
     Order matters: editions without copies, then works without editions,
     then series without entries, then people without books.
+    A book in the recycle bin (trash.py) still counts as a copy.
     Lookup responses (source_record) are kept: they act as a cache.
     """
-    orphan_editions = "SELECT edition_id FROM edition WHERE edition_id NOT IN (SELECT edition_id FROM copy)"
+    orphan_editions = ("SELECT edition_id FROM edition WHERE edition_id NOT IN (SELECT edition_id FROM copy) "
+                       "AND edition_id NOT IN (SELECT edition_id FROM trash)")
     conn.execute(f"DELETE FROM series_entry WHERE edition_id IN ({orphan_editions})")
     conn.execute(f"DELETE FROM field_provenance WHERE entity = 'edition' AND entity_id IN ({orphan_editions})")
     conn.execute(f"DELETE FROM edition WHERE edition_id IN ({orphan_editions})")
@@ -373,11 +377,11 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
             _set_people(conn, "edition_contributor", "edition_id", edition_id, "illustrator", book.illustrators)
             _set_series(conn, work_id, edition_id, book)
 
-            copy_code = _next_copy_code(conn)
-            copy_id = conn.execute(
-                f"INSERT INTO copy (copy_code, edition_id, {', '.join(COPY_FIELDS)}) "
-                f"VALUES (?, ?, {', '.join('?' * len(COPY_FIELDS))})",
-                (copy_code, edition_id, *_values(book, COPY_FIELDS))).lastrowid
+            copy_id, copy_code = _next_copy(conn)
+            conn.execute(
+                f"INSERT INTO copy (copy_id, copy_code, edition_id, {', '.join(COPY_FIELDS)}) "
+                f"VALUES (?, ?, ?, {', '.join('?' * len(COPY_FIELDS))})",
+                (copy_id, copy_code, edition_id, *_values(book, COPY_FIELDS)))
             _set_membership(conn, copy_id, book)
 
             conn.execute("INSERT INTO isbn_capture (copy_id, method, raw_value) VALUES (?, ?, ?)",
@@ -401,6 +405,19 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
         raise
 
 
+def _check_isbn_is_free(conn, isbn13: str | None, edition_id: int) -> None:
+    """An ISBN is one edition's. Say which book has it, as it may be out of sight in the recycle bin."""
+    other = conn.execute("SELECT edition_id, title FROM edition WHERE isbn13 = ? AND edition_id <> ?",
+                         (isbn13, edition_id)).fetchone()
+    if other is None:
+        return
+    row = conn.execute("SELECT copy_code FROM copy WHERE edition_id = ?", (other[0],)).fetchone()
+    if row:
+        raise ValueError(f"ISBN {isbn13} already belongs to “{other[1]}” ({row[0]}).")
+    raise ValueError(f"ISBN {isbn13} belongs to “{other[1]}”, which is in the recycle bin. "
+                     "Restore that book, or delete it for good, before using its ISBN here.")
+
+
 def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: BookInput,
                 uploads: dict[str, Upload] | None = None, sources: dict[str, int] | None = None) -> None:
     """Change a copy, its edition and its work. Photos given in `uploads` replace the old ones.
@@ -408,12 +425,14 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
     Provenance changes only for fields whose value changed: to the lookup record in
     `sources` if given (see refill.py), otherwise to 'manual'.
     Note: edition and work are shared by all copies of that edition.
+    Raises ValueError if the new ISBN already belongs to another edition.
     """
     row = conn.execute("SELECT c.copy_id, e.edition_id, e.work_id FROM copy c "
                        "JOIN edition e USING (edition_id) WHERE c.copy_code = ?", (copy_code,)).fetchone()
     if row is None:
         raise KeyError(copy_code)
     copy_id, edition_id, work_id = row
+    _check_isbn_is_free(conn, book.isbn13, edition_id)
     book = tidy_loan(book, conn.execute("SELECT status FROM copy WHERE copy_id = ?", (copy_id,)).fetchone()[0])
     sources = sources or {}
     before = {
@@ -450,14 +469,6 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
             _record_provenance(conn, entity, entity_id, book, changed, sources, manual_id)
         _save_photos(conn, paths, copy_id, copy_code, uploads or {})
         prune_orphans(conn)
-
-
-def delete_book(conn: sqlite3.Connection, paths: Paths, copy_code: str) -> None:
-    """Remove a copy and its photos. Its edition and work go too, unless other copies use them."""
-    with conn:
-        conn.execute("DELETE FROM copy WHERE copy_code = ?", (copy_code,))
-        prune_orphans(conn)
-    shutil.rmtree(paths.images / copy_code, ignore_errors=True)
 
 
 def load_book(conn: sqlite3.Connection, copy_code: str) -> dict | None:

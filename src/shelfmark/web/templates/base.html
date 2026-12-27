@@ -129,6 +129,11 @@
     .viewer .v-prev { left: .6rem; top: 50%; transform: translateY(-50%); }
     .viewer .v-next { right: .6rem; top: 50%; transform: translateY(-50%); }
     .viewer .v-close { top: .6rem; right: .6rem; font-size: 1.2rem; }
+    dialog.ask { border: 0; border-radius: 8px; padding: 1.1rem 1.2rem; width: min(26rem, calc(100vw - 2rem)); color: var(--ink); box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+    dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+    dialog.ask button[hidden] { display: none; }
+    dialog.ask p { margin: .5rem 0 0; }
+    dialog.ask .actions { justify-content: flex-end; margin-top: 1.1rem; }
     .blurbs li { display: block; }
     .blurbs details { margin: .3rem 0; }
     .blurbs summary { cursor: pointer; }
@@ -146,5 +151,43 @@
     {% for message in get_flashed_messages() %}<div class="flash">{{ message }}</div>{% endfor %}
     {% block content %}{% endblock %}
   </main>
+  <dialog class="ask" id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
+    <strong id="ask-title">ShelfMark</strong>
+    <p id="ask-text"></p>
+    <form method="dialog" class="actions"><button class="secondary" id="ask-no" value="no">Cancel</button><button id="ask-yes" value="yes">OK</button></form>
+  </dialog>
+  <script>
+    // Questions in ShelfMark's own box: the browser's own puts the server's address on top.
+    // ask(text, {ok: 'Delete', danger: true}, whenYes); with only a text, it is a message with OK.
+    // A form with data-confirm="text" asks before it is sent (data-ok names the button).
+    (function () {
+      var box = document.getElementById('ask'), no = document.getElementById('ask-no'), yes = document.getElementById('ask-yes');
+      window.ask = function (text, how, whenYes) {
+        how = how || {};
+        if (!box.showModal) {                       // an old browser: its own box
+          if (!whenYes) alert(text); else if (confirm(text)) whenYes();
+          return;
+        }
+        document.getElementById('ask-text').textContent = text;
+        yes.textContent = how.ok || 'OK';
+        yes.className = how.danger ? 'danger' : '';
+        no.hidden = !whenYes;
+        box.returnValue = '';
+        box.onclose = function () { if (whenYes && box.returnValue === 'yes') whenYes(); };
+        box.showModal();
+        (whenYes ? no : yes).focus();               // so a stray Enter doesn't delete anything
+      };
+      // Arrow keys and swipes in the box must not turn the page behind it.
+      ['keydown', 'touchstart', 'touchend'].forEach(function (name) {
+        box.addEventListener(name, function (e) { e.stopPropagation(); }, {passive: true});
+      });
+      document.addEventListener('submit', function (e) {
+        var form = e.target, text = form.getAttribute('data-confirm');
+        if (!text) return;
+        e.preventDefault();
+        ask(text, {ok: form.getAttribute('data-ok'), danger: true}, function () { form.submit(); });
+      });
+    })();
+  </script>
 </body>
 </html>

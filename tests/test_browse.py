@@ -3,8 +3,8 @@
 import pytest
 
 from shelfmark.config import get_paths
-from shelfmark.core import db
-from shelfmark.core.catalogue import (BookInput, book_input_from, delete_book, list_authors,
+from shelfmark.core import db, trash
+from shelfmark.core.catalogue import (BookInput, book_input_from, list_authors,
                                       list_books, list_series, load_book, save_book, update_book)
 from shelfmark.web import create_app
 
@@ -21,6 +21,12 @@ def env(tmp_path):
 
 def count(conn, table):
     return conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def delete_book(conn, paths, code):
+    """Delete for good: to the recycle bin, then out of it."""
+    trash.move(conn, code)
+    trash.purge(conn, paths, [code])
 
 
 # ---------------------------------------------------------------- tidying up

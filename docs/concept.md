@@ -122,6 +122,7 @@ Nothing is ever deleted on the drive.
 | 14 Installer and user guide | Launchers and `make-drive.sh` ✓. Still to do: a short user guide with screenshots from sample data. |
 | 15 Cloud backup | `shelfmark backup` writes a consistent snapshot; rclone uploads it on a timer. Proton Drive by default; Google Drive, OneDrive or Dropbox possible, encrypted with rclone crypt. Daily and monthly snapshots kept. |
 | 16 Sorting ✓ | Titles file without a leading article, by language; "Sort as" for exceptions, filled from PORBASE's markers. |
+| 17 Recycle bin ✓ | Deleted books can be restored for 30 days, with everything they had. |
 
 ### Later, or still to decide
 

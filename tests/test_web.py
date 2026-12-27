@@ -112,7 +112,8 @@ def test_save_view_edit_delete(client):
     assert r.status_code == 302
     assert "Shelf B2" in client.get("/book/B000001").get_data(as_text=True)
 
-    client.post("/book/B000001/delete")
+    r = client.post("/book/B000001/delete", follow_redirects=True)
+    assert "Moved “Consider Phlebas” to the" in r.get_data(as_text=True)
     assert client.get("/book/B000001").status_code == 404
 
 
