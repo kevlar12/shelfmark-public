@@ -95,6 +95,8 @@ Manual, to a USB drive: `scripts/backup-usb.sh <mount-point>`.
 It checks the drive is mounted, snapshots the database safely, then copies photos and snapshots with `rsync`.
 Nothing is ever deleted on the drive.
 
+Nightly, to Dropbox, encrypted: `scripts/cloud-backup.py` (optional; see docs/install.md and D40).
+
 ## 6. Roadmap
 
 ### Done
@@ -120,7 +122,7 @@ Nothing is ever deleted on the drive.
 | 12 Z39.50 in Python ✓ | A small client for PORBASE and NLS, with ISO 5426 conversion; no more `yaz`. Same records as yaz-client, checked on real books. |
 | 13 Portable version ✓ | Runs from a USB drive on Mac and Windows; phones join with a QR code and an access code; Stop saves a copy. Tested on both. |
 | 14 Installer and user guide | Launchers and `make-drive.sh` ✓. Still to do: a short user guide with screenshots from sample data. |
-| 15 Cloud backup | `shelfmark backup` writes a consistent snapshot; rclone uploads it on a timer. Proton Drive by default; Google Drive, OneDrive or Dropbox possible, encrypted with rclone crypt. Daily and monthly snapshots kept. |
+| 15 Cloud backup ✓ | `scripts/cloud-backup.py` uploads the catalogue and photos to Dropbox every night, encrypted with rclone crypt. 30 daily and 12 monthly copies; a restore command; a warning in the library when it stops working. |
 | 16 Sorting ✓ | Titles file without a leading article, by language; "Sort as" for exceptions, filled from PORBASE's markers. |
 | 17 Recycle bin ✓ | Deleted books can be restored for 30 days, with everything they had. |
 

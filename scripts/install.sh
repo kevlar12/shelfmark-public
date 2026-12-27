@@ -192,6 +192,7 @@ case "$bind" in
 esac
 say
 say "    Back up the catalogue now and then: scripts/backup-usb.sh /media/$ME/<drive>"
+say "    Or every night to Dropbox, encrypted: scripts/cloud-backup.py setup (see docs/install.md)"
 say "    To update later: git pull, then run this script again and keep your settings."
 
 say

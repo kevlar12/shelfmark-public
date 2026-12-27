@@ -24,7 +24,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
 from markupsafe import Markup
 
 from shelfmark.config import get_paths
-from shelfmark.core import blurbs, catalogue, db, export, isbn as isbn_tools, people, refill, trash, wikidata, works
+from shelfmark.core import blurbs, catalogue, cloud, db, export, isbn as isbn_tools, people, refill, trash, wikidata, works
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core import porbase as porbase_module
@@ -238,7 +238,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         return render_template("library.html", books=books, total=total, filters=filters, context=context,
                                remove=remove, sort=sort, sorts=list(catalogue.SORTS), export_url=export_url, shows=SHOW_LABELS,
                                blurbs_waiting=blurbs.maybe_count(conn()), in_bin=trash.count(conn()),
-                               keep_days=trash.KEEP_DAYS)
+                               keep_days=trash.KEEP_DAYS, backup_warning=cloud.warning(paths))
 
     @app.route("/blurbs", methods=["GET", "POST"])
     def blurbs_page():

@@ -97,6 +97,25 @@ has spaces, put the path in quotes: `"/media/$USER/My Drive"`.
 The backup copies the catalogue and photos to `shelfmark-backup` on the drive, and never deletes
 anything there.
 
+**Nightly backup to Dropbox (optional):** everything is encrypted on the server first, so
+Dropbox can't read it. A free account (2 GB) is enough for a few thousand photos.
+
+1. If you use the server over SSH, connect like this, so the sign-in page can reach it:
+   `ssh -L 53682:127.0.0.1:53682 <you>@<server>`
+2. In the `shelfmark` folder, run `scripts/cloud-backup.py setup`. Open the link it shows, sign in
+   to Dropbox and press **Allow**. Then choose a password for the encryption.
+   **Keep that password somewhere safe**, such as a password manager. Without it the backup can't be opened.
+3. Check that you can get everything back:
+   `scripts/cloud-backup.py restore ~/shelfmark-restore-test`. Delete that folder afterwards.
+
+It then runs every night at 04:10. If it stops working for three days, the library page says so.
+`scripts/cloud-backup.py status` shows the copies there are, and `off` stops it. Your settings
+file (`.env`), which has your email address, is never uploaded.
+
+**If the server is lost:** install ShelfMark on the new one, run `scripts/cloud-backup.py setup` with
+the same Dropbox account and password, then restore to a new folder. Run `scripts/install.sh` again
+and give that folder as the place for the catalogue.
+
 **A USB drive from your server:** to prepare a ShelfMark drive for someone else,
 install [uv](https://docs.astral.sh/uv/) and run `scripts/make-drive.sh /media/$USER/<drive name>`.
 Run it again later to update the program on the drive. Their catalogue is not touched.

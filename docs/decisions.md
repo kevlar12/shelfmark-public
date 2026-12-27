@@ -387,3 +387,18 @@ Deleting a book moves it to a recycle bin, where it can be restored for 30 days.
 - An ISBN belongs to one edition, also while its book is in the bin. Giving it to another book is
   refused, with a message saying where it is.
 - Box sets don't go to the bin: deleting one only undoes the grouping, and its books stay.
+
+## D40 Nightly cloud backup, encrypted, to Dropbox
+
+`scripts/cloud-backup.py` uploads the catalogue and photos every night with rclone.
+- Dropbox rather than Google Drive: rclone's shared Google sign-in is being retired, so each person
+  would have to register their own Google app, with a contact email and a privacy policy page.
+  rclone's Proton Drive support is still experimental.
+- Encrypted with rclone crypt before upload, names included. The password is chosen in setup.
+- `.env` is never uploaded, and the catalogue is searched for the email address in it before each upload.
+- 30 daily and 12 monthly copies of the catalogue, counted rather than dated, so a long
+  break doesn't clear them out. Photos are never deleted; replaced ones are kept apart.
+- Each upload is proved by downloading the catalogue again and comparing it.
+- A backup that stops silently is the usual way to lose one, so the library page warns after three days.
+- rclone runs from its official Docker image, at a fixed version, so there is nothing else to install.
+- This is a script on the server, not part of the app: the web page never holds the Dropbox sign-in.
