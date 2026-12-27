@@ -38,6 +38,7 @@
     <button type="submit" class="secondary" id="select-lookup" formaction="{{ url_for('lookup_again') }}" disabled>Look up again</button>
     <button type="submit" class="secondary" id="select-export" formaction="{{ url_for('export_page') }}" disabled>Export</button>
     <button type="submit" class="secondary" id="select-wiki" formaction="{{ url_for('wikipedia_batch') }}" disabled>Find on Wikipedia</button>
+    <button type="button" class="danger" id="select-delete" disabled>Delete</button>
   </span>
 </div>
 {% endif %}
@@ -58,6 +59,10 @@
   {% endfor %}
 </div>
 {% if books %}</form>
+{# Its own form: if "back" brings this page back, the other buttons must never send to the delete address. #}
+<form id="delete-selected" method="post" action="{{ url_for('delete_selected') }}">
+  <input type="hidden" name="back" value="{{ request.full_path }}"><span></span>
+</form>
 <script>
   // Select mode: tick boxes appear on the covers; tapping a cover ticks it instead of opening it.
   (function () {
@@ -72,6 +77,7 @@
       document.getElementById('select-lookup').disabled = n === 0;
       document.getElementById('select-export').disabled = n === 0;
       document.getElementById('select-wiki').disabled = n === 0;
+      document.getElementById('select-delete').disabled = n === 0;
       boxes.forEach(function (b) { b.closest('.cardwrap').classList.toggle('ticked', b.checked); });
     }
     document.getElementById('select-toggle').addEventListener('click', function () {
@@ -83,6 +89,22 @@
       var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
       boxes.forEach(function (b) { b.checked = !all; });
       update();
+    });
+    document.getElementById('select-delete').addEventListener('click', function () {
+      var ticked = form.querySelectorAll('input[name=code]:checked'), n = ticked.length;
+      if (!n) return;
+      ask('Move ' + (n === 1 ? '1 book' : n + ' books') + ' to the recycle bin? You can restore ' +
+          (n === 1 ? 'it' : 'them') + ' for {{ keep_days }} days.',
+          {ok: n === 1 ? 'Delete' : 'Delete ' + n + ' books', danger: true}, function () {
+        var del = document.getElementById('delete-selected'), codes = del.querySelector('span');
+        codes.textContent = '';
+        ticked.forEach(function (b) {
+          var i = document.createElement('input');
+          i.type = 'hidden'; i.name = 'code'; i.value = b.value;
+          codes.appendChild(i);
+        });
+        del.submit();
+      });
     });
     // Shift-click: everything between the last book clicked and this one gets this one's state.
     var list = Array.prototype.slice.call(boxes), last = null;

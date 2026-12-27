@@ -237,7 +237,8 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         context = {"sort": sort, **{k: v for k, v in filters.items() if v}}
         return render_template("library.html", books=books, total=total, filters=filters, context=context,
                                remove=remove, sort=sort, sorts=list(catalogue.SORTS), export_url=export_url, shows=SHOW_LABELS,
-                               blurbs_waiting=blurbs.maybe_count(conn()), in_bin=trash.count(conn()))
+                               blurbs_waiting=blurbs.maybe_count(conn()), in_bin=trash.count(conn()),
+                               keep_days=trash.KEEP_DAYS)
 
     @app.route("/blurbs", methods=["GET", "POST"])
     def blurbs_page():
@@ -963,6 +964,29 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
               .format(title, url_for("recycle_bin"), trash.KEEP_DAYS))
         return redirect(url_for("library"))
 
+    def for_each(action, codes: list[str]) -> list[str]:
+        """Move or restore several books. Returns their titles; ones already gone are skipped."""
+        titles = []
+        for code in dict.fromkeys(codes):
+            try:
+                titles.append(action(conn(), code))
+            except KeyError:                         # another tab or device got there first
+                pass
+        return titles
+
+    @app.post("/delete-selected")
+    def delete_selected():
+        """The books ticked in the library, to the recycle bin."""
+        titles = for_each(trash.move, request.form.getlist("code"))
+        if titles:
+            flash(Markup("Moved {} to the <a href=\"{}\">recycle bin</a>. You can restore {} for {} days.")
+                  .format(f"“{titles[0]}”" if len(titles) == 1 else f"{len(titles)} books", url_for("recycle_bin"),
+                          "it" if len(titles) == 1 else "them", trash.KEEP_DAYS))
+        else:
+            flash("No books selected.")
+        back = request.form.get("back", "")
+        return redirect(back if back == "/" or back.startswith("/?") else url_for("library"))
+
     @app.get("/bin")
     def recycle_bin():
         trash.purge_expired(conn(), paths)
@@ -976,6 +1000,13 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             abort(404)
         flash(f"Restored “{title}”.")
         return redirect(url_for("book_page", code=code))
+
+    @app.post("/bin/restore")
+    def bin_restore_all():
+        """Every book that the page showed."""
+        n = len(for_each(trash.restore, request.form.getlist("code")))
+        flash(f"Restored {n} book{'s' if n != 1 else ''}." if n else "Nothing to restore.")
+        return redirect(url_for("library") if n else url_for("recycle_bin"))
 
     @app.post("/bin/delete")
     def bin_delete():

@@ -64,7 +64,8 @@ shows "On loan to …" in the list. When it comes back, set **Status** to *Owned
 
 **Getting a deleted book back.** While there is something in the recycle bin, the library
 shows a **Recycle bin** link near the top. Press **Restore** and the book returns as it was,
-with its photos. After 30 days, books in the bin are removed for good.
+with its photos. **Restore all** brings back everything in the bin. After 30 days, books in
+the bin are removed for good.
 
 ![The recycle bin](screenshots/bin.png)
 
@@ -93,6 +94,7 @@ range). Then:
   What you typed is kept unless you choose otherwise.
 - **Export**: download them as a spreadsheet.
 - **Find on Wikipedia**: link them to their Wikipedia articles.
+- **Delete**: move them all to the recycle bin. It asks first, and says how many.
 
 ## Authors and Wikipedia
 

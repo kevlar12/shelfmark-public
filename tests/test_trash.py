@@ -224,3 +224,25 @@ def test_edit_form_keeps_what_was_typed_when_the_isbn_is_taken(env, tmp_path):
     assert r.status_code == 400 and "Not saved. ISBN" in page and 'value="Changed"' in page
     assert "One\nTwo" in page and f"/images/{other}/front.thumb.jpg" in page
     assert load_book(conn, other)["title"] == "Other"
+
+
+def test_deleting_and_restoring_several(env, tmp_path):
+    conn, paths = env
+    a, b, c = (save_book(conn, paths, BookInput(title=t)) for t in "ABC")
+    box = save_set(conn, paths, SetInput(title="Box"), members=[a, b])
+    client = create_app(tmp_path, lookup_client=object()).test_client()
+    post = lambda url, *codes, **data: client.post(url, data={"code": list(codes), **data}, follow_redirects=True).get_data(as_text=True)
+    assert 'id="select-delete"' in client.get("/").get_data(as_text=True)
+
+    page = post("/delete-selected", a, b, a, "B999999")      # twice, and one that isn't there
+    assert 'Moved 2 books to the <a href="/bin">recycle bin</a>. You can restore them' in page
+    assert [x["copy_code"] for x in list_books(conn)] == [c]
+    assert "Restore all 2" in client.get("/bin").get_data(as_text=True)
+    assert "Restored 2 books." in post("/bin/restore", a, b)
+    assert [x["copy_code"] for x in load_set(conn, box)["books"]] == [a, b]
+
+    assert "Moved “C” to the" in post("/delete-selected", c) and "Restore all" not in client.get("/bin").get_data(as_text=True)
+    assert "No books selected." in post("/delete-selected") and "Nothing to restore." in post("/bin/restore")
+    for back, to in (("/?q=x", "/?q=x"), ("//evil.example", "/"), ("https://evil.example", "/")):
+        assert client.post("/delete-selected", data={"back": back}).headers["Location"] == to
+    assert client.get("/delete-selected").status_code == 405

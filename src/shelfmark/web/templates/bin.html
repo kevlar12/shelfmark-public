@@ -16,9 +16,17 @@
   </li>
   {% endfor %}
 </ul>
-<form method="post" action="{{ url_for('bin_delete') }}" class="actions" data-confirm="Delete everything in the recycle bin for good? This cannot be undone." data-ok="Empty the bin">
-  {% for b in items %}<input type="hidden" name="code" value="{{ b.copy_code }}">{% endfor %}
-  <button class="danger" type="submit">Empty the recycle bin</button>
-</form>
+<div class="actions">
+  {% if items|length > 1 %}
+  <form method="post" action="{{ url_for('bin_restore_all') }}">
+    {% for b in items %}<input type="hidden" name="code" value="{{ b.copy_code }}">{% endfor %}
+    <button type="submit">Restore all {{ items|length }}</button>
+  </form>
+  {% endif %}
+  <form method="post" action="{{ url_for('bin_delete') }}" data-confirm="Delete everything in the recycle bin for good? This cannot be undone." data-ok="Empty the bin">
+    {% for b in items %}<input type="hidden" name="code" value="{{ b.copy_code }}">{% endfor %}
+    <button class="danger" type="submit">Empty the recycle bin</button>
+  </form>
+</div>
 {% endif %}
 {% endblock %}
