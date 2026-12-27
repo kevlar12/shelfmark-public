@@ -324,6 +324,11 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
                 return None
         return given
 
+    def say_wiki_is_off():
+        """After wiki() gave None: say so, unless it has already said what is missing."""
+        if app.config["WIKI_CLIENT"] is None:
+            flash("Wikidata is not available here.")
+
     @app.get("/people/<int:contributor_id>")
     def person_page(contributor_id):
         person = people.page(conn(), contributor_id)
@@ -348,7 +353,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             abort(404)
         http = wiki()
         if http is None:
-            flash("Wikidata is not available here.")
+            say_wiki_is_off()
             return redirect(url_for("person_page", contributor_id=contributor_id))
         if request.method == "POST":
             typed = request.form.get("typed_id", "").strip()
@@ -405,7 +410,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         """Likely Wikidata entries for people not yet linked, to confirm in one go."""
         http = wiki()
         if http is None:
-            flash("Wikidata is not available here.")
+            say_wiki_is_off()
             return redirect(url_for("authors_index"))
         if request.method == "POST":
             linked = 0
@@ -784,7 +789,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             abort(404)
         http = wiki()
         if http is None:
-            flash(app.config.get("WIKI_PROBLEM") or "Wikidata is not available here.")
+            say_wiki_is_off()
             return back_to_book(code)
         if request.method == "POST":
             ids, bad = typed_ids(request.form.get("typed_id", ""))
@@ -830,7 +835,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         """Find several selected books on Wikidata at once, like Look up again."""
         http = wiki()
         if http is None:
-            flash(app.config.get("WIKI_PROBLEM") or "Wikidata is not available here.")
+            say_wiki_is_off()
             return redirect(request.values.get("back") or url_for("library"))
         if request.method == "POST":
             linked = 0

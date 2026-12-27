@@ -242,7 +242,7 @@ def test_off_in_tests_without_a_client(tmp_path):
 
 def test_no_contact_no_requests(monkeypatch):
     monkeypatch.delenv("SHELFMARK_CONTACT", raising=False)
-    with pytest.raises(wikidata.WikiError, match="SHELFMARK_CONTACT"):
+    with pytest.raises(wikidata.WikiError, match="need an email address"):
         wikidata.client()
     monkeypatch.setenv("SHELFMARK_CONTACT", "me@example.com")
     ua = wikidata.client().headers["User-Agent"]
@@ -251,7 +251,7 @@ def test_no_contact_no_requests(monkeypatch):
 
 def test_403_explains(monkeypatch):
     http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(403, text="Please respect our robot policy")))
-    with pytest.raises(wikidata.WikiError, match="SHELFMARK_CONTACT"):
+    with pytest.raises(wikidata.WikiError, match="Check the email address"):
         wikidata.search(http, "Homer")
 
 
@@ -261,8 +261,12 @@ def test_pages_say_what_to_set(tmp_path, monkeypatch):
     paths = get_paths(tmp_path)
     conn = db.connect(paths.db)
     save_book(conn, paths, BookInput(title="Odyssey", authors=["Homer"]))
-    r = app.test_client().get(f"/people/{pid(conn, 'Homer')}/link", follow_redirects=True)
-    assert "set SHELFMARK_CONTACT in .env" in r.get_data(as_text=True)
+    code = conn.execute("SELECT copy_code FROM copy").fetchone()[0]
+    for url in (f"/people/{pid(conn, 'Homer')}/link", "/people/suggest",
+                f"/book/{code}/wikipedia", f"/wikipedia?code={code}"):
+        page = app.test_client().get(url, follow_redirects=True).get_data(as_text=True)
+        assert "run scripts/install.sh again" in page and "Your books are not touched" in page, url
+        assert "not available here" not in page, url             # one message, not two
 
 
 def test_link_page_does_not_preselect(web):

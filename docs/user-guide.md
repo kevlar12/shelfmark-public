@@ -96,6 +96,9 @@ their page shows a short biography and how their name is written in other langua
 On a book's page, **Find on Wikipedia** links the book to its Wikipedia article.
 Nothing is linked unless you choose it.
 
+Both need an email address, because Wikidata and Wikipedia only answer apps that give one.
+If none was given yet, ShelfMark says how to add it.
+
 ## Exporting
 
 **Export all … books**, above the list, downloads your library as a spreadsheet (CSV)

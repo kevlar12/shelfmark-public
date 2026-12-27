@@ -48,8 +48,9 @@ def client() -> httpx.Client:
                         headers={"User-Agent": f"{_user_agent()} httpx/{httpx.__version__}"})
 
 
-NO_CONTACT = ("Wikimedia requires contact details: set SHELFMARK_CONTACT in .env "
-              "(an email address), then restart")
+NO_CONTACT = ("Wikidata and Wikipedia need an email address. To add yours, run scripts/install.sh "
+              "again on the server and answer n when it asks to keep your settings. "
+              "Your books are not touched, and your other settings are offered again")
 
 
 def _get(http: httpx.Client, url: str, params: dict | None = None) -> dict:
@@ -60,7 +61,7 @@ def _get(http: httpx.Client, url: str, params: dict | None = None) -> dict:
     if response.status_code == 404:
         return {}
     if response.status_code == 403:
-        raise WikiError(f"{httpx.URL(url).host} refused the request (403). Check SHELFMARK_CONTACT in .env")
+        raise WikiError(f"{httpx.URL(url).host} refused the request (403). Check the email address you gave ShelfMark")
     if response.status_code != 200:
         raise WikiError(f"{httpx.URL(url).host} answered {response.status_code}")
     try:

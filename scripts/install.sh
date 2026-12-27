@@ -42,6 +42,11 @@ setting() {                  # setting <KEY> [default]: its value in .env, or th
     printf '%s' "${value:-${2:-}}"
 }
 
+lan_addresses() {            # this computer's own IPv4 addresses, without Docker's, VMs' and Tailscale's
+    ip -4 -o addr show scope global 2>/dev/null \
+        | awk '$2 !~ /^(docker|br-|veth|virbr|tailscale)/ { sub("/.*", "", $4); print $4 }' || true
+}
+
 say "ShelfMark: installation"
 say "======================="
 say
@@ -177,8 +182,9 @@ case "$bind" in
     127.0.0.1) say "    On this computer:   http://localhost:$port" ;;
     0.0.0.0)
         say "    On this computer:   http://localhost:$port"
-        lan="$(hostname -I 2>/dev/null | awk '{print $1}')"
-        [ -n "$lan" ] && say "    On your network:    http://$lan:$port"
+        lan="$(lan_addresses)"
+        for address in $lan; do say "    On your network:    http://$address:$port"; done
+        [ "$(printf '%s' "$lan" | grep -c .)" -gt 1 ] && say "    (This computer is on more than one network: if one address doesn't open, try the next.)"
         ts="$(command -v tailscale >/dev/null && tailscale ip -4 2>/dev/null | head -1 || true)"
         [ -n "$ts" ] && say "    On Tailscale:       http://$ts:$port"
         ;;
