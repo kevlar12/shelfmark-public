@@ -24,7 +24,7 @@ Everything goes into one SQLite file, with the photos next to it.
   and a closed "From Wikipedia · may contain spoilers" section on book pages.
 - **Synopsis and edition notes kept apart.** One synopsis per work and language;
   "About this edition" for what makes an edition distinct.
-- **Series, box sets, places and shelves, loans, a read flag.**
+- **Series, box sets, places and shelves, loans, read and collectible flags.**
 - **Batch tools.** Edit many books at once, look them up again, find them on Wikipedia, export to CSV or JSON.
 
 ## Core ideas

@@ -38,7 +38,8 @@ PENDING_MAX_AGE = 24 * 3600      # seconds; unfinished additions are cleared aft
 CONDITIONS = ["fine", "very_good", "good", "fair", "poor"]
 FORMATS = ["paperback", "trade_paperback", "mass_market", "hardback", "other"]
 STATUSES = ["owned", "lent", "gone"]
-SHOW_LABELS = {"unread": "Unread", "read": "Read", "lent": "On loan", "gone": "Gone", "owned": "At home"}
+SHOW_LABELS = {"unread": "Unread", "read": "Read", "lent": "On loan", "gone": "Gone", "owned": "At home",
+               "collectible": "Collectibles"}
 LIST_FIELDS = ("authors", "translators", "illustrators")
 INT_FIELDS = ("first_published_year", "publication_year", "pages", "set_position")
 LABELS = {"about": "About this edition", "isbn13": "ISBN", "very_good": "Very good", "mass_market": "Mass-market paperback",
@@ -170,7 +171,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         for name in catalogue.BookInput.__dataclass_fields__:
             if name in LIST_FIELDS:
                 data[name] = [line.strip() for line in form.get(name, "").splitlines() if line.strip()]
-            elif name in ("signed", "read"):
+            elif name in ("signed", "read", "collectible"):
                 data[name] = form.get(name) == "on"
             else:
                 value = form.get(name, "").strip()
@@ -292,6 +293,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             year = f("publication_year")
             change = catalogue.BatchChange(
                 **{n: f(n) for n in catalogue.BATCH_COPY_FIELDS}, read=f("read"),
+                collectible=f("collectible"),
                 **{n: f(n) for n in catalogue.BATCH_EDITION_FIELDS if n != "publication_year"},
                 publication_year=int(year) if year and year.isdigit() else None,
                 people_role=request.form.get("people_role", "author"),
@@ -926,6 +928,13 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             abort(404)
         back = request.form.get("back", "")
         return redirect(back if back.startswith(f"/book/{code}") else url_for("book_page", code=code))
+
+    @app.post("/book/<code>/collectible")
+    def book_collectible(code):
+        """The Collectible tick box on a book page: changes only that flag, then back to the same page."""
+        if not catalogue.set_collectible(conn(), code, request.form.get("collectible") == "1"):
+            abort(404)
+        return back_to_book(code)
 
     @app.route("/book/<code>/edit", methods=["GET", "POST"])
     def edit(code):

@@ -92,6 +92,13 @@
       <button type="submit" class="secondary small">Also mark these as {{ "read" if book.read else "not read" }}</button>
     </form>
     {% endif %}</dd>
+  <dt>Collectible</dt><dd>
+    <form method="post" action="{{ url_for('book_collectible', code=book.copy_code) }}" class="inline">
+      <input type="hidden" name="back" value="{{ request.full_path }}">
+      <input type="hidden" name="collectible" value="{{ '0' if book.collectible else '1' }}">
+      <label class="check readflag"><input type="checkbox" {% if book.collectible %}checked{% endif %} onchange="this.form.submit()"> {{ "Collectible" if book.collectible else "Not marked" }}</label>
+      <noscript><button type="submit" class="secondary small">{{ "Unmark" if book.collectible else "Mark as collectible" }}</button></noscript>
+    </form></dd>
   {% for name in ["status", "condition", "acquired_from", "acquired_date", "price_paid", "notes"] if not (name == "status" and book.status == "lent") %}
     {% if book[name] %}<dt>{{ name|label }}</dt><dd>{{ book[name]|label if name in ["status", "condition"] else book[name] }}{% if name == "price_paid" %} {{ book.currency or "" }}{% endif %}</dd>{% endif %}
   {% endfor %}

@@ -52,6 +52,7 @@ COLUMNS = (
     ("read", "Read", "My copy", False),
     ("condition", "Condition", "My copy", False),
     ("signed", "Signed", "My copy", False),
+    ("collectible", "Collectible", "My copy", False),
     ("acquired_date", "Acquired", "My copy", False),
     ("acquired_from", "Acquired from", "My copy", False),
     ("price_paid", "Price paid", "My copy", False),

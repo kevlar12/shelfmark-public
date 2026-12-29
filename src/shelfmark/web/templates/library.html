@@ -53,7 +53,7 @@
     <div class="t">{{ b.title }}</div>
     <div class="a">{{ b.authors or "" }}</div>
     {% if b.series_name %}<div class="a">{{ b.series_name }}{% if b.series_position %} #{{ b.series_position }}{% endif %}</div>{% endif %}
-    <div class="a">{{ b.copy_code }}{% if b.place or b.location %} · {{ [b.place, b.location]|select|join(" › ") }}{% endif %}{% if b.read %} · read{% endif %}</div>
+    <div class="a">{{ b.copy_code }}{% if b.place or b.location %} · {{ [b.place, b.location]|select|join(" › ") }}{% endif %}{% if b.read %} · read{% endif %}{% if b.collectible %} · collectible{% endif %}</div>
     {% if b.status == "lent" %}<div class="a lent">On loan{% if b.lent_to %} to {{ b.lent_to }}{% endif %}</div>{% endif %}
   </a>
   </div>

@@ -23,7 +23,8 @@ WORK_FIELDS = ("original_title", "original_language", "first_published_year")
 EDITION_FIELDS = ("isbn13", "title", "subtitle", "publisher", "imprint", "publication_year",
                   "language", "format", "pages", "edition_statement", "printing", "about", "sort_title")
 COPY_FIELDS = ("status", "condition", "signed", "acquired_date", "acquired_from",
-               "price_paid", "currency", "place", "location", "notes", "lent_to", "lent_since", "read")
+               "price_paid", "currency", "place", "location", "notes", "lent_to", "lent_since", "read",
+               "collectible")
 
 
 @dataclass
@@ -74,6 +75,7 @@ class BookInput:
     lent_to: str | None = None                # kept only while status is 'lent'
     lent_since: str | None = None
     read: bool = False
+    collectible: bool = False
     # how the ISBN was obtained: 'barcode', 'typed' or 'none'
     isbn_method: str = "none"
 
@@ -206,12 +208,21 @@ def language_name(code: str | None) -> str:
     return LANGUAGE_NAMES.get(synopsis_key(code), code or "")
 
 
+def _set_flag(conn: sqlite3.Connection, copy_code: str, name: str, value: bool) -> bool:
+    with conn:
+        n = conn.execute(f"UPDATE copy SET {name} = ?, updated_at = datetime('now') WHERE copy_code = ?",
+                         (int(value), copy_code)).rowcount
+    return n == 1
+
+
 def set_read(conn: sqlite3.Connection, copy_code: str, read: bool) -> bool:
     """Mark one copy read or not, changing nothing else. False if there is no such copy."""
-    with conn:
-        n = conn.execute("UPDATE copy SET read = ?, updated_at = datetime('now') WHERE copy_code = ?",
-                         (int(read), copy_code)).rowcount
-    return n == 1
+    return _set_flag(conn, copy_code, "read", read)
+
+
+def set_collectible(conn: sqlite3.Connection, copy_code: str, collectible: bool) -> bool:
+    """Mark one copy a collectible or not, changing nothing else. False if there is no such copy."""
+    return _set_flag(conn, copy_code, "collectible", collectible)
 
 
 def same_book(conn: sqlite3.Connection, copy_code: str) -> list[dict]:
@@ -504,6 +515,7 @@ def load_book(conn: sqlite3.Connection, copy_code: str) -> dict | None:
         book["location"], book["place"] = set_location, set_place
     book["signed"] = bool(book["signed"])
     book["read"] = bool(book["read"])
+    book["collectible"] = bool(book["collectible"])
     book["photos"] = {r[0]: r[1] for r in conn.execute(
         "SELECT view, path FROM image WHERE copy_id = ?", (book["copy_id"],))}
     book["synopsis"] = get_synopsis(conn, book["work_id"], book["language"])
@@ -532,7 +544,7 @@ _SHELF, _PLACE = _LOCATION.format(col="location"), _LOCATION.format(col="place")
 # The library's filters, in the order they are shown; `show` is one of SHOW.
 LIST_FILTERS = ("q", "author", "series", "place", "location", "show")
 SHOW = {"unread": "c.read = 0", "read": "c.read = 1", "lent": "c.status = 'lent'",
-        "gone": "c.status = 'gone'", "owned": "c.status = 'owned'"}
+        "gone": "c.status = 'gone'", "owned": "c.status = 'owned'", "collectible": "c.collectible = 1"}
 SORTS = {
     "recent": "c.copy_id DESC",
     "title": "title_sort_key(e.title, e.language, e.sort_title), c.copy_id",
@@ -595,7 +607,7 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
 
     rows = conn.execute(
         f"SELECT c.copy_code, e.title, e.publisher, e.publication_year, e.isbn13, {_SHELF} AS location, "
-        f"{_PLACE} AS place, c.status, c.lent_to, c.read, "
+        f"{_PLACE} AS place, c.status, c.lent_to, c.read, c.collectible, "
         f"{_AUTHORS} AS authors, "
         f"({_SERIES.format(col='s.name')}) AS series_name, "
         f"({_SERIES.format(col='se.position_label')}) AS series_position, "
@@ -780,6 +792,7 @@ class BatchChange:
     lent_to: str | None = None
     lent_since: str | None = None
     read: str | None = None                   # 'yes' or 'no'
+    collectible: str | None = None            # 'yes' or 'no'
     condition: str | None = None
     acquired_from: str | None = None
     acquired_date: str | None = None
@@ -803,7 +816,7 @@ class BatchChange:
     remove_from_set: bool = False
 
     def is_empty(self) -> bool:
-        return not any(getattr(self, n) for n in BATCH_COPY_FIELDS + BATCH_EDITION_FIELDS + ("read",
+        return not any(getattr(self, n) for n in BATCH_COPY_FIELDS + BATCH_EDITION_FIELDS + ("read", "collectible",
 
             "people_add", "people_remove", "series_name", "remove_from_series", "set_code", "remove_from_set"))
 
@@ -859,6 +872,8 @@ def batch_update(conn: sqlite3.Connection, copy_codes: list[str], change: BatchC
             raise ValueError(f"No box set called {change.set_code}.")
     if change.read not in (None, "yes", "no"):
         raise ValueError(f"Read must be yes or no, not {change.read}")
+    if change.collectible not in (None, "yes", "no"):
+        raise ValueError(f"Collectible must be yes or no, not {change.collectible}")
     copy_changes = {n: getattr(change, n) for n in BATCH_COPY_FIELDS if getattr(change, n)}
     if change.lent_to and not change.status:
         copy_changes["status"] = "lent"            # lending: a borrower means lent
@@ -866,6 +881,8 @@ def batch_update(conn: sqlite3.Connection, copy_codes: list[str], change: BatchC
         copy_changes.update(lent_to=None, lent_since=None)     # returned (or gone): no borrower
     if change.read:
         copy_changes["read"] = int(change.read == "yes")
+    if change.collectible:
+        copy_changes["collectible"] = int(change.collectible == "yes")
     edition_changes = {n: getattr(change, n) for n in BATCH_EDITION_FIELDS if getattr(change, n)}
     q = ",".join("?" * len(copy_codes))
     rows = conn.execute(f"SELECT c.copy_id, e.edition_id, e.work_id FROM copy c "

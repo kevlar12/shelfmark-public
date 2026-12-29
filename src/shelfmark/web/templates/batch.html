@@ -24,6 +24,8 @@
     <div><label for="acquired_date">When (e.g. 2021 or 2021-04)</label><input id="acquired_date" name="acquired_date" autocomplete="off"></div>
     <div><label for="read">Read</label>
       <select id="read" name="read">{{ keep() }}<option value="yes">Read</option><option value="no">Not read</option></select></div>
+    <div><label for="collectible">Collectible</label>
+      <select id="collectible" name="collectible">{{ keep() }}<option value="yes">Collectible</option><option value="no">Not a collectible</option></select></div>
   </div>
   <div class="row">
     <div><label for="lent_to">Lend to</label><input id="lent_to" name="lent_to" data-suggest="borrowers" autocomplete="off"></div>

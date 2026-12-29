@@ -42,7 +42,8 @@ where in it. ShelfMark remembers what you typed before, so the next book is quic
 ## Finding a book
 
 - **Search** by title, author, series or ISBN.
-- The first menu shows **All books**, or only those read, not read, lent, and so on.
+- The first menu shows **All books**, or only those read, not read, lent,
+  marked as collectibles, and so on.
 - The second menu sorts by **Newest**, **Title** or **Author**. Titles sort without
   "The", "A", "O", "Os" and so on: *The Hound of the Baskervilles* is under H.
 - On a book's page, press an author, series, place or shelf to see all the books that share it.
@@ -54,6 +55,8 @@ where in it. ShelfMark remembers what you typed before, so the next book is quic
 
 - **‹ ›** at the top go to the previous and next book in the list you came from.
 - **Read** is a tick box. Tick it when you have read the book.
+- **Collectible** is a tick box too, for books you keep as collectibles. It marks this copy
+  only, not other copies of the same book.
 - **Write a synopsis** opens a box for a few lines about the book. One synopsis is shared
   by every copy of the book in the same language.
 - **Edit** changes anything, including the photos.
@@ -89,7 +92,7 @@ Go to the library (press **ShelfMark** at the top). Under the *Library* heading,
 range). Then:
 
 - **Edit selected**: change something on all of them at once, such as moving them to
-  another shelf, marking them read, or adding them to a series.
+  another shelf, marking them read or as collectibles, or adding them to a series.
 - **Look up again**: ask the book services again, and choose which new details to keep.
   What you typed is kept unless you choose otherwise.
 - **Export**: download them as a spreadsheet.

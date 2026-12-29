@@ -43,7 +43,7 @@ Translators, illustrators, editors and introduction writers attach here, because
 
 ### Copy
 **The main record.** A physical book on my shelf.
-It holds everything that is mine alone: condition, signed, where and when I bought it, price, location and status.
+It holds everything that is mine alone: condition, signed, collectible, where and when I bought it, price, location and status.
 `copy_code` (for example `B000123`) is a stable, human-readable id.
 It names the photo folder, and it could go on a small label inside the book.
 Two copies of the same edition are two rows.

@@ -60,7 +60,7 @@ def test_upgrade_from_version_2_keeps_photos(tmp_path):
     assert db.migrate(conn) == ["0003_box_sets.sql", "0004_nls_source.sql", "0005_porbase_source.sql", "0006_people_authority.sql",
                                    "0007_synopsis_and_about.sql", "0008_place_loans_read.sql",
                                    "0009_work_wikidata.sql", "0010_edition_wikidata.sql",
-                                   "0011_sort_title.sql", "0012_trash.sql"]
+                                   "0011_sort_title.sql", "0012_trash.sql", "0013_collectible.sql"]
     assert [tuple(r) for r in conn.execute("SELECT copy_id, set_id, view, path FROM image")] == \
         [(copy, None, "front", "B000001/front.jpg")]
     assert load_book(conn, "B000001")["photos"] == {"front": "B000001/front.jpg"}

@@ -402,3 +402,10 @@ Deleting a book moves it to a recycle bin, where it can be restored for 30 days.
 - A backup that stops silently is the usual way to lose one, so the library page warns after three days.
 - rclone runs from its official Docker image, at a fixed version, so there is nothing else to install.
 - This is a script on the server, not part of the app: the web page never holds the Dropbox sign-in.
+
+## D41 A collectible flag
+
+A yes/no flag, like Read: a tick box on the book page and in the form, a choice in batch edit,
+an entry in the library's "Show" menu and an export column.
+It belongs to the copy, not the edition: a signed or numbered copy can be a collectible while a
+reading copy of the same edition isn't. So, unlike Read, it is never offered to other copies.
