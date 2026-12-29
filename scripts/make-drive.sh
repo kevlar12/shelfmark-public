@@ -2,6 +2,7 @@
 # Prepare a USB drive for portable ShelfMark, update the program on one, or build a drive kit.
 #
 #   scripts/make-drive.sh /media/<user>/<DRIVE>     write to a drive (or update one)
+#                                                   (scripts/portable-drive.sh also finds, mounts and unmounts it)
 #   scripts/make-drive.sh --kit                     build dist/ShelfMark-drive-kit-v<version>.zip
 #
 # A drive (or the kit, once copied onto one) holds:
@@ -23,7 +24,7 @@ if [ "${1:-}" = "--kit" ]; then
     MODE=kit
 else
     MODE=drive
-    DRIVE="${1:?usage: scripts/make-drive.sh <folder of the drive>   or   scripts/make-drive.sh --kit}"
+    DRIVE="${1:?usage: scripts/make-drive.sh <folder of the drive>   or   scripts/make-drive.sh --kit   (to find and mount the drive for you: scripts/portable-drive.sh)}"
     DRIVE="${DRIVE%/}"
     [ -d "$DRIVE" ] || { echo "No such folder: $DRIVE"; exit 1; }
 fi

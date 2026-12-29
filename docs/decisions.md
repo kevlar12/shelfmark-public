@@ -489,3 +489,13 @@ belong to one edition only, so adding a second one overwrote the first one's det
   different editions (D43), and a missing series number can be the only sign of it.
 - A book's page names its other copies, with links, by the same rules as the list.
 - It is worked out each time a page is opened, so nothing is stored and nothing can go stale.
+
+## D47 One command for a portable drive
+
+`scripts/portable-drive.sh` finds the drive, mounts it, runs make-drive.sh and unmounts it.
+- It never picks a drive itself: I type a number, even if there is only one. A server has other
+  disks, and /dev names change.
+- It offers only removable USB sticks with exFAT. Not USB hard disks, sticks mounted somewhere
+  permanent, or the backup stick. It says why a stick isn't offered, and never formats one.
+- It uses udisksctl, which chooses the folder (/media or /run/media, depending on the system).
+- It unmounts at the end even if something failed, or if the drive was mounted already.

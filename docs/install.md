@@ -129,8 +129,18 @@ the same Dropbox account and password, then restore to a new folder. Run `script
 and give that folder as the place for the catalogue. Set the admin password again too: it isn't in the backup.
 
 **A USB drive from your server:** to prepare a ShelfMark drive for someone else,
-install [uv](https://docs.astral.sh/uv/) and run `scripts/make-drive.sh /media/$USER/<drive name>`.
+install [uv](https://docs.astral.sh/uv/), plug in an exFAT drive and run this in the `shelfmark` folder:
+
+```sh
+scripts/portable-drive.sh
+```
+
+It lists the USB sticks it finds and you type the number of the right one. Then it mounts the drive,
+puts ShelfMark on it and unmounts it. Wait for "You can unplug the drive". It never formats a drive.
 Run it again later to update the program on the drive. Their catalogue is not touched.
+
+It only lists removable exFAT sticks. For any other drive, mount it yourself and run
+`scripts/make-drive.sh <folder of the drive>`.
 
 ## If something goes wrong
 

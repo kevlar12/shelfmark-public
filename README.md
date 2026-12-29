@@ -116,7 +116,8 @@ Wi-Fi join by scanning a QR code on the laptop's start page. The catalogue stays
   [Releases](../../releases) page, unzip it, and copy everything inside onto an exFAT USB drive.
 - **From this repository (Linux):**
   ```sh
-  scripts/make-drive.sh /media/<user>/<DRIVE>     # prepare a drive, or update the program on it
+  scripts/portable-drive.sh                       # find a USB stick, mount it, prepare or update it, unmount it
+  scripts/make-drive.sh /media/<user>/<DRIVE>     # the same for a drive you mounted yourself
   scripts/make-drive.sh --kit                     # build the drive kit zip, for a release
   ```
 

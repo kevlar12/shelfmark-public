@@ -218,8 +218,11 @@ say "    To update later: git pull, then run this script again and keep your set
 say
 if yes_no "Prepare a portable USB drive too (for cataloguing from a laptop)" N; then
     if ! command -v uv >/dev/null; then
-        say "Preparing a drive needs uv (https://docs.astral.sh/uv/). Install it, then run:"
-        say "    scripts/make-drive.sh /media/$ME/<drive>"
+        say "Preparing a drive needs uv (https://docs.astral.sh/uv/). Install it, plug the drive in, then run:"
+        say "    scripts/portable-drive.sh"
+    elif command -v udisksctl >/dev/null; then       # finds, mounts and unmounts it
+        ask "Plug the drive in, wait a few seconds, then press Enter" >/dev/null
+        scripts/portable-drive.sh || say "The drive was not prepared. ShelfMark itself is installed. To try again: scripts/portable-drive.sh"
     else
         drive="$(ask "Folder of the USB drive (e.g. /media/$ME/MYDRIVE)")"
         [ -n "$drive" ] && scripts/make-drive.sh "$drive"
