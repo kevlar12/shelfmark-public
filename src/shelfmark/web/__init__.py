@@ -220,6 +220,10 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         return render_template("set_form.html", box=box, views=VIEWS, hints=suggestions(), **extra)
 
     def render_review(book: dict, **extra):
+        if not extra.get("editing"):             # a new book: is its ISBN here already?
+            extra["same_isbn"] = catalogue.editions_with_isbn(conn(), clean_isbn(book.get("isbn13") or ""))
+        else:
+            extra["shared_with"] = catalogue.shares_edition_with(conn(), extra["editing"])
         return render_template("review.html", book=book, conditions=CONDITIONS, formats=FORMATS,
                                statuses=STATUSES, views=VIEWS, hints=suggestions(), **extra)
 
@@ -542,11 +546,14 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             return redirect(url_for("add"))
         book = form_to_book(request.form)
         warn_bad_isbn(book)
+
+        def review_again():
+            return render_review({**request.form.to_dict(), **{n: getattr(book, n) for n in LIST_FIELDS}},
+                                 token=token, pending=[v for v in VIEWS if (folder / f"{v}.jpg").exists()],
+                                 looked_up=request.form.get("looked_up", "{}"))
         if not book.title.strip():
             flash("A title is required.")
-            return render_review(request.form.to_dict(), token=token,
-                                 pending=[v for v in VIEWS if (folder / f"{v}.jpg").exists()],
-                                 looked_up=request.form.get("looked_up", "{}")), 400
+            return review_again(), 400
 
         # A field counts as looked up only if it was saved exactly as the lookup gave it.
         looked_up = json.loads(request.form.get("looked_up") or "{}")
@@ -562,9 +569,22 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
                                                   name_file.read_text() if name_file.exists() else None)
         if book.set_code and catalogue.find_set(conn(), book.set_code) is None:
             flash(f"No box set called '{book.set_code}', so the book was not put in one.")
-        code = catalogue.save_book(conn(), paths, book, uploads, sources)
+        choice = request.form.get("same_edition", "")        # an edition's id, 'new', or no answer
+        same = next((e for e in catalogue.editions_with_isbn(conn(), book.isbn13)
+                     if str(e["edition_id"]) == choice), None)
+        kept = catalogue.kept_details(conn(), same["edition_id"], book) if same else []
+        try:
+            code = catalogue.save_book(conn(), paths, book, uploads, sources,
+                                       edition=same["edition_id"] if same else None, new_edition=choice == "new")
+        except catalogue.SharedIsbn:
+            flash("Not saved yet. You already have a book with this ISBN: is this the same edition? "
+                  "Please choose below.")
+            return review_again(), 400
         shutil.rmtree(folder, ignore_errors=True)
         flash(f"Saved as {code}.")
+        if kept:
+            flash(f"This edition's saved details were kept where yours were different: "
+                  f"{', '.join(label(n).lower() for n in kept)}. To change them, press Edit.")
         return redirect(url_for("book_page", code=code))
 
     # ------------------------------------------------------------ export
@@ -954,12 +974,16 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         if new.set_code and catalogue.find_set(conn(), new.set_code) is None:
             flash(f"No box set called '{new.set_code}', so the book was not put in one.")
         try:
-            catalogue.update_book(conn(), paths, code, new, uploads_from_request())
+            catalogue.update_book(conn(), paths, code, new, uploads_from_request(),
+                                  share_isbn=bool(request.form.get("share_isbn")),
+                                  separate=bool(request.form.get("separate")))
         except ValueError as e:
-            flash(f"Not saved. {e}")
+            taken = isinstance(e, catalogue.SharedIsbn)
+            flash(f"Not saved. {e}" + (" If this really is a different edition with the same ISBN, "
+                                       "tick the box below the ISBN and save again." if taken else ""))
             return render_review({**request.form.to_dict(), **{n: getattr(new, n) for n in LIST_FIELDS},
                                   "photos": book["photos"]},
-                                 editing=code), 400
+                                 editing=code, isbn_taken=taken, separate=request.form.get("separate")), 400
         flash("Changes saved.")
         return redirect(url_for("book_page", code=code))
 

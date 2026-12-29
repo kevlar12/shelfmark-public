@@ -34,6 +34,9 @@ what was found.
 5. Check the form and fill in what is missing. Only the title is needed.
 6. Press **Save**.
 
+**Same ISBN as a book you have?** ShelfMark asks if it is another copy of the same edition, or a
+different edition. Publishers sometimes use an ISBN again, and then each book keeps its own details.
+
 **No barcode?** Older books often have none. Type the ISBN instead, if there is one, or
 leave it empty and fill in the form by hand. **Find work by title** fills in the author,
 first published year and series from library records.

@@ -430,3 +430,18 @@ and deleting need it. Edit buttons are left out for people who aren't signed in.
 - Visitors see what is on the pages: notes, prices and who has a book on loan included.
 - The page is plain HTTP, so the password is only as private as the network; Tailscale encrypts it.
 - Portable mode doesn't use it: it has its own access code (D34).
+
+## D43 Several editions can share an ISBN
+
+Publishers reuse ISBNs, for example for a new printing with another cover. Until now an ISBN could
+belong to one edition only, so adding a second one overwrote the first one's details.
+- The ISBN is no longer unique (migration 0014).
+- When a new book's ISBN is already here, the form asks: another copy of that edition, or a different
+  edition? It can't be guessed safely: the lookup gives both the same details. Only a book whose
+  details are all the same joins the edition without asking.
+- Another copy never changes the saved details of its edition. It only fills in what is missing.
+- A different edition gets an edition and a work of its own, like any other new book.
+- In the edit form, a book that shares its edition can be given its own ("change only this book").
+  It starts with the same details, so nothing is lost. This also repairs books mixed up before.
+- Typing an ISBN that another edition has, in the edit form, still stops the save, as it is often
+  a mistake. A tick box then allows it.

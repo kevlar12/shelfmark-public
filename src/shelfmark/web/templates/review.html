@@ -13,6 +13,26 @@
   {% endif %}
   <input type="hidden" name="isbn_method" value="{{ book.isbn_method or 'none' }}">
 
+  {% if same_isbn %}
+  <fieldset class="same-isbn">
+    <legend>You already have a book with this ISBN. Is this the same edition?</legend>
+    {% for e in same_isbn %}
+    <label class="check">
+      <input type="radio" name="same_edition" value="{{ e.edition_id }}" required {% if book.same_edition == e.edition_id|string %}checked{% endif %}>
+      {% if e.front %}<img src="{{ url_for('image', name=e.front|thumb) }}" alt="">{% endif %}
+      <span><strong>Yes, another copy of this one</strong><br>
+        {{ e.title }}{% for x in [e.publisher, e.publication_year, e.format|label if e.format else none, e.edition_statement, e.printing] if x %} · {{ x }}{% endfor %}
+        <span class="muted">({{ e.copies|join(", ") if e.copies else "in the recycle bin" }})</span></span>
+    </label>
+    {% endfor %}
+    <label class="check">
+      <input type="radio" name="same_edition" value="new" required {% if book.same_edition == "new" %}checked{% endif %}>
+      <span><strong>No, a different edition</strong><br>Publishers sometimes use an ISBN again. Both books keep their own details.</span>
+    </label>
+    <p class="muted small">For another copy, the details already saved for that edition are kept, and this form only fills in what is missing.</p>
+  </fieldset>
+  {% endif %}
+
   <h2>Photos</h2>
   <div class="photos">
     {% if editing %}
@@ -59,6 +79,10 @@
   </div>
 
   <h2>This edition</h2>
+  {% if shared_with %}
+  <p class="note">{{ shared_with|join(", ") }} {{ "is a copy" if shared_with|length == 1 else "are copies" }} of this same edition, so changes to the book and edition details show there too.
+    <label class="check"><input type="checkbox" name="separate" {% if separate %}checked{% endif %}> This is a different edition: change only this book</label></p>
+  {% endif %}
   <div class="row">
     <div><label for="isbn13">ISBN</label><input id="isbn13" name="isbn13" inputmode="numeric" value="{{ book.isbn13 or '' }}"></div>
     <div><label for="publisher">Publisher</label><input id="publisher" name="publisher" data-suggest="publishers" autocomplete="off" value="{{ book.publisher or '' }}"></div>
@@ -73,6 +97,7 @@
     <div><label for="edition_statement">Edition statement</label><input id="edition_statement" name="edition_statement" value="{{ book.edition_statement or '' }}"></div>
     <div><label for="printing">Printing</label><input id="printing" name="printing" value="{{ book.printing or '' }}"></div>
   </div>
+  {% if isbn_taken %}<label class="check"><input type="checkbox" name="share_isbn"> A different edition with the same ISBN: keep both</label>{% endif %}
   <label for="about">About this edition <span class="muted">(translation, introduction, illustrations, binding…)</span></label>
   <textarea id="about" name="about" rows="4">{{ book.about or '' }}</textarea>
   <button type="button" class="secondary small" id="about-to-synopsis">Copy to synopsis</button>

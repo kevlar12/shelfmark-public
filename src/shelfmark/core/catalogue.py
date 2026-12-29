@@ -348,8 +348,14 @@ def prune_orphans(conn: sqlite3.Connection) -> None:
 
 def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
               uploads: dict[str, Upload] | None = None,
-              sources: dict[str, int] | None = None) -> str:
-    """Add a new copy. Reuses the edition (and work) if the ISBN is already known.
+              sources: dict[str, int] | None = None,
+              edition: int | None = None, new_edition: bool = False) -> str:
+    """Add a new copy.
+
+    If its ISBN is already here, the copy joins that edition when all their details are the
+    same. Otherwise someone has to say, or SharedIsbn is raised:
+    `edition` is the id of the edition this is another copy of. Its details are kept, and
+    `book` only fills the ones it lacks. `new_edition` makes an edition of its own.
 
     `sources` maps form field names to the source_record that supplied them
     (from a lookup). Every other filled field is recorded as typed by hand.
@@ -362,12 +368,28 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
     written: list[Path] = []
     try:
         with conn:
-            existing = None
-            if book.isbn13:
-                existing = conn.execute("SELECT edition_id, work_id FROM edition WHERE isbn13 = ?",
-                                        (book.isbn13,)).fetchone()
+            known = _editions_with(conn, book.isbn13)
+            if new_edition or not known:
+                existing = None
+            elif edition in known:
+                existing = _edition_details(conn, edition)
+            else:
+                existing = next((d for d in (_edition_details(conn, e) for e in known) if all(
+                    _same_value(d[n], getattr(book, n)) for n in TELLS_APART)), None)
+                if existing is None:
+                    _refuse_shared_isbn(conn, book.isbn13, known)
+            edition_fields, work_fields = EDITION_FIELDS, WORK_FIELDS
             if existing:
-                edition_id, work_id = existing
+                edition_id, work_id = existing["edition_id"], existing["work_id"]
+                # What is already saved stays; the new copy only fills gaps.
+                edition_fields = tuple(n for n in EDITION_FIELDS if existing[n] in (None, ""))
+                work_fields = tuple(n for n in WORK_FIELDS if existing[n] in (None, ""))
+                keep = {n: v for n, v in existing.items()
+                        if v not in (None, "", []) and n not in ("edition_id", "work_id")}
+                for prefix in SERIES_KINDS.values():        # a series and its number go together
+                    if existing[f"{prefix}_series"]:
+                        keep[f"{prefix}_number"] = existing[f"{prefix}_number"]
+                book = replace(book, **keep)
                 conn.execute(f"UPDATE work SET {', '.join(f'{n} = ?' for n in WORK_FIELDS)}, "
                              "updated_at = datetime('now') WHERE work_id = ?",
                              (*_values(book, WORK_FIELDS), work_id))
@@ -401,9 +423,9 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
             manual_id = conn.execute(
                 "INSERT INTO source_record (source, query_isbn13, found) VALUES ('manual', ?, 1)",
                 (book.isbn13,)).lastrowid
-            _record_provenance(conn, "edition", edition_id, book, EDITION_FIELDS, sources, manual_id)
-            _record_provenance(conn, "work", work_id, book, WORK_FIELDS, sources, manual_id)
-            if (book.synopsis or "").strip():
+            _record_provenance(conn, "edition", edition_id, book, edition_fields, sources, manual_id)
+            _record_provenance(conn, "work", work_id, book, work_fields, sources, manual_id)
+            if (book.synopsis or "").strip() and not (existing and existing["synopsis"]):
                 set_synopsis(conn, work_id, book.language, book.synopsis,
                              _source_name(conn, sources.get("synopsis")))
 
@@ -416,34 +438,63 @@ def save_book(conn: sqlite3.Connection, paths: Paths, book: BookInput,
         raise
 
 
-def _check_isbn_is_free(conn, isbn13: str | None, edition_id: int) -> None:
-    """An ISBN is one edition's. Say which book has it, as it may be out of sight in the recycle bin."""
-    other = conn.execute("SELECT edition_id, title FROM edition WHERE isbn13 = ? AND edition_id <> ?",
-                         (isbn13, edition_id)).fetchone()
-    if other is None:
-        return
-    row = conn.execute("SELECT copy_code FROM copy WHERE edition_id = ?", (other[0],)).fetchone()
-    if row:
-        raise ValueError(f"ISBN {isbn13} already belongs to “{other[1]}” ({row[0]}).")
-    raise ValueError(f"ISBN {isbn13} belongs to “{other[1]}”, which is in the recycle bin. "
-                     "Restore that book, or delete it for good, before using its ISBN here.")
+def _refuse_shared_isbn(conn, isbn13: str, others: list[int]) -> None:
+    """Say which book has the ISBN, as it may be out of sight in the recycle bin."""
+    title = conn.execute("SELECT title FROM edition WHERE edition_id = ?", (others[0],)).fetchone()[0]
+    row = conn.execute("SELECT copy_code FROM copy WHERE edition_id = ? ORDER BY copy_id", (others[0],)).fetchone()
+    where = f"({row[0]})" if row else "in the recycle bin"
+    raise SharedIsbn(f"ISBN {isbn13} already belongs to “{title}” {where}.")
+
+
+def _own_edition(conn: sqlite3.Connection, copy_id: int, edition_id: int, work_id: int) -> tuple[int, int]:
+    """Give one copy an edition and work of its own, starting as exact copies of the ones it shares.
+    Returns their ids. The Wikidata link of the edition is left behind: it names one edition."""
+    def duplicate(table: str, key: str, old: int, **changes) -> int:
+        names = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})") if r["name"] != key]
+        row = dict(conn.execute(f"SELECT {', '.join(names)} FROM {table} WHERE {key} = ?", (old,)).fetchone())
+        row.update(changes)
+        return conn.execute(f"INSERT INTO {table} ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",
+                            [row[n] for n in names]).lastrowid
+
+    new_work = duplicate("work", "work_id", work_id)
+    new_edition = duplicate("edition", "edition_id", edition_id, work_id=new_work, wikidata_id=None)
+    for entity, old, new in (("work", work_id, new_work), ("edition", edition_id, new_edition)):
+        conn.execute(f"INSERT INTO {entity}_contributor ({entity}_id, contributor_id, role, position) "
+                     f"SELECT ?, contributor_id, role, position FROM {entity}_contributor WHERE {entity}_id = ?",
+                     (new, old))
+        conn.execute(f"INSERT INTO series_entry (series_id, {entity}_id, position_label, sort_key) "
+                     f"SELECT series_id, ?, position_label, sort_key FROM series_entry WHERE {entity}_id = ?",
+                     (new, old))
+        conn.execute("INSERT INTO field_provenance (entity, entity_id, field, record_id, rule, set_at) "
+                     "SELECT entity, ?, field, record_id, rule, set_at FROM field_provenance "
+                     "WHERE entity = ? AND entity_id = ?", (new, entity, old))
+    conn.execute("INSERT INTO work_synopsis (work_id, language, text, source, updated_at) "
+                 "SELECT ?, language, text, source, updated_at FROM work_synopsis WHERE work_id = ?",
+                 (new_work, work_id))
+    conn.execute("UPDATE copy SET edition_id = ? WHERE copy_id = ?", (new_edition, copy_id))
+    return new_edition, new_work
 
 
 def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: BookInput,
-                uploads: dict[str, Upload] | None = None, sources: dict[str, int] | None = None) -> None:
+                uploads: dict[str, Upload] | None = None, sources: dict[str, int] | None = None,
+                share_isbn: bool = False, separate: bool = False) -> None:
     """Change a copy, its edition and its work. Photos given in `uploads` replace the old ones.
 
     Provenance changes only for fields whose value changed: to the lookup record in
     `sources` if given (see refill.py), otherwise to 'manual'.
-    Note: edition and work are shared by all copies of that edition.
-    Raises ValueError if the new ISBN already belongs to another edition.
+    Note: edition and work are shared by all copies of that edition, unless `separate`:
+    then this copy first gets its own, and the other copies stay as they are.
+    Raises SharedIsbn if the ISBN is changed to one another edition has, unless `share_isbn`.
     """
     row = conn.execute("SELECT c.copy_id, e.edition_id, e.work_id FROM copy c "
                        "JOIN edition e USING (edition_id) WHERE c.copy_code = ?", (copy_code,)).fetchone()
     if row is None:
         raise KeyError(copy_code)
     copy_id, edition_id, work_id = row
-    _check_isbn_is_free(conn, book.isbn13, edition_id)
+    own_isbn = conn.execute("SELECT isbn13 FROM edition WHERE edition_id = ?", (edition_id,)).fetchone()[0]
+    others = [e for e in _editions_with(conn, book.isbn13) if e != edition_id]
+    if others and book.isbn13 != own_isbn and not share_isbn:
+        _refuse_shared_isbn(conn, book.isbn13, others)
     book = tidy_loan(book, conn.execute("SELECT status FROM copy WHERE copy_id = ?", (copy_id,)).fetchone()[0])
     sources = sources or {}
     before = {
@@ -454,6 +505,8 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
     }
     old_language = before["edition"]["language"]
     with conn:
+        if separate and shares_edition_with(conn, copy_code):
+            edition_id, work_id = _own_edition(conn, copy_id, edition_id, work_id)
         if synopsis_key(old_language) != synopsis_key(book.language) and \
                 (book.synopsis or "").strip() == (get_synopsis(conn, work_id, old_language) or ""):
             set_synopsis(conn, work_id, old_language, None)      # moved to the new language below
@@ -482,6 +535,87 @@ def update_book(conn: sqlite3.Connection, paths: Paths, copy_code: str, book: Bo
         prune_orphans(conn)
 
 
+def _people_and_series(conn: sqlite3.Connection, edition_id: int, work_id: int) -> dict:
+    """The people and series of one edition and its work, under BookInput's names."""
+    book = {}
+    people = lambda table, key, kid, role: [r[0] for r in conn.execute(
+        f"SELECT p.name FROM {table} t JOIN contributor p USING (contributor_id) "
+        f"WHERE t.{key} = ? AND t.role = ? ORDER BY t.position", (kid, role))]
+    book["authors"] = people("work_contributor", "work_id", work_id, "author")
+    book["translators"] = people("edition_contributor", "edition_id", edition_id, "translator")
+    book["illustrators"] = people("edition_contributor", "edition_id", edition_id, "illustrator")
+    for kind, prefix in SERIES_KINDS.items():
+        row = conn.execute(
+            "SELECT s.name, se.position_label FROM series_entry se JOIN series s USING (series_id) "
+            "WHERE (se.work_id = ? OR se.edition_id = ?) AND s.kind = ?",
+            (work_id, edition_id, kind)).fetchone()
+        book[f"{prefix}_series"], book[f"{prefix}_number"] = row or (None, None)
+    return book
+
+
+# What tells editions apart. Not the "about" and "sort as" texts, which are my own wording.
+TELLS_APART = ("title", "subtitle", "authors", "translators", "illustrators", "publisher", "imprint",
+               "publication_year", "language", "format", "pages", "edition_statement", "printing",
+               "publisher_series", "publisher_number", "story_series", "story_number")
+
+
+class SharedIsbn(ValueError):
+    """The ISBN is already in the catalogue, and only a person can say if it is the same edition."""
+
+
+def _editions_with(conn: sqlite3.Connection, isbn13: str | None) -> list[int]:
+    """The editions with this ISBN, oldest first. Publishers do reuse them, so there may be several."""
+    return [r[0] for r in conn.execute("SELECT edition_id FROM edition WHERE isbn13 = ? ORDER BY edition_id",
+                                       (isbn13,))] if isbn13 else []
+
+
+def _edition_details(conn: sqlite3.Connection, edition_id: int) -> dict:
+    """Everything a new copy of this edition shares with the ones already here, under BookInput's names."""
+    row = conn.execute(
+        f"SELECT e.edition_id, e.work_id, {', '.join(f'e.{n}' for n in EDITION_FIELDS)}, "
+        f"{', '.join(f'w.{n}' for n in WORK_FIELDS)} FROM edition e JOIN work w USING (work_id) "
+        "WHERE e.edition_id = ?", (edition_id,)).fetchone()
+    details = dict(row)
+    details.update(_people_and_series(conn, edition_id, row["work_id"]))
+    details["synopsis"] = get_synopsis(conn, row["work_id"], row["language"])
+    return details
+
+
+def _same_value(a, b) -> bool:
+    return (a or None) == (b or None)
+
+
+def editions_with_isbn(conn: sqlite3.Connection, isbn13: str | None) -> list[dict]:
+    """The editions already here with this ISBN: their details, plus `copies` (codes) and
+    `front` (a cover photo). `copies` is empty if the only copies are in the recycle bin."""
+    out = []
+    for edition_id in _editions_with(conn, isbn13):
+        details = _edition_details(conn, edition_id)
+        details["copies"] = [r[0] for r in conn.execute(
+            "SELECT copy_code FROM copy WHERE edition_id = ? ORDER BY copy_id", (edition_id,))]
+        front = conn.execute("SELECT i.path FROM image i JOIN copy c USING (copy_id) WHERE c.edition_id = ? "
+                             "AND i.view = 'front' ORDER BY c.copy_id LIMIT 1", (edition_id,)).fetchone()
+        details["front"] = front[0] if front else None
+        out.append(details)
+    return out
+
+
+def kept_details(conn: sqlite3.Connection, edition_id: int, book: BookInput) -> list[str]:
+    """The fields where `book` disagrees with this edition, so adding it as a copy keeps the edition's."""
+    old = _edition_details(conn, edition_id)
+    return [n for n in TELLS_APART if not _same_value(old[n], getattr(book, n))
+            and getattr(book, n) and old[n]]
+
+
+def shares_edition_with(conn: sqlite3.Connection, copy_code: str) -> list[str]:
+    """The other copies of the same edition, including any in the recycle bin."""
+    return [r[0] for r in conn.execute(
+        "SELECT o.copy_code FROM (SELECT copy_code, edition_id FROM copy UNION ALL "
+        "SELECT copy_code, edition_id FROM trash) o "
+        "WHERE o.edition_id = (SELECT edition_id FROM copy WHERE copy_code = ?) AND o.copy_code <> ? "
+        "ORDER BY o.copy_code", (copy_code, copy_code))]
+
+
 def load_book(conn: sqlite3.Connection, copy_code: str) -> dict | None:
     """Everything about one copy, as a flat dict that matches BookInput, plus photos."""
     columns = (["c.copy_id", "c.copy_code", "c.edition_id", "e.work_id"]
@@ -493,18 +627,7 @@ def load_book(conn: sqlite3.Connection, copy_code: str) -> dict | None:
     if row is None:
         return None
     book = dict(row)
-    people = lambda table, key, kid, role: [r[0] for r in conn.execute(
-        f"SELECT p.name FROM {table} t JOIN contributor p USING (contributor_id) "
-        f"WHERE t.{key} = ? AND t.role = ? ORDER BY t.position", (kid, role))]
-    book["authors"] = people("work_contributor", "work_id", book["work_id"], "author")
-    book["translators"] = people("edition_contributor", "edition_id", book["edition_id"], "translator")
-    book["illustrators"] = people("edition_contributor", "edition_id", book["edition_id"], "illustrator")
-    for kind, prefix in SERIES_KINDS.items():
-        row = conn.execute(
-            "SELECT s.name, se.position_label FROM series_entry se JOIN series s USING (series_id) "
-            "WHERE (se.work_id = ? OR se.edition_id = ?) AND s.kind = ?",
-            (book["work_id"], book["edition_id"], kind)).fetchone()
-        book[f"{prefix}_series"], book[f"{prefix}_number"] = row or (None, None)
+    book.update(_people_and_series(conn, book["edition_id"], book["work_id"]))
     in_set = conn.execute(
         "SELECT b.set_code, b.title, b.location, b.place, c.set_position, "
         "(SELECT count(*) FROM copy x WHERE x.set_id = b.set_id) "

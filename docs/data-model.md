@@ -38,7 +38,8 @@ Authors attach here.
 ### Edition
 One published form of a work. It usually has its own ISBN.
 Translators, illustrators, editors and introduction writers attach here, because they differ between editions.
-`isbn13` is unique but may be NULL. Books with no ISBN still get an edition, created by hand.
+`isbn13` may be NULL: books with no ISBN still get an edition, created by hand.
+It is not unique, because publishers reuse ISBNs: two editions can share one, each with its own details (decision D43).
 `edition_statement` and `printing` record what the imprint page says (for example "First edition", "5th printing").
 
 ### Copy
