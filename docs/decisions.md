@@ -82,6 +82,7 @@ Copies get sequential codes: `B000001`, `B000002`, … They name each copy's pho
 *Why:* short, stable and sortable. Printed labels remain an open idea (Q3).
 
 ### D16 – Web service: port 8095, no login (2026-12-18)
+*The login part is replaced by D42.*
 The web page runs as the `web` service in Docker, on port 8095 (8085 is used by Komf), restarted automatically.
 There is no login. It listens on all addresses by default; setting `SHELFMARK_BIND` to the server's
 Tailscale address limits it to Tailscale.
@@ -409,3 +410,23 @@ A yes/no flag, like Read: a tick box on the book page and in the form, a choice 
 an entry in the library's "Show" menu and an export column.
 It belongs to the copy, not the edition: a signed or numbered copy can be a collectible while a
 reading copy of the same edition isn't. So, unlike Read, it is never offered to other copies.
+
+## D42 An optional admin login, for changes only
+
+Anyone who can open ShelfMark can browse and export. With an admin password set, adding, editing
+and deleting need it. Edit buttons are left out for people who aren't signed in.
+- One password, no accounts: one person looks after the catalogue.
+- Off until a password is set, so an update changes nothing for existing installs. The installer
+  offers it; `shelfmark set-password` sets it.
+- Set on the server, not in the browser: otherwise the first person to open a new install could
+  claim it. The same command replaces a forgotten password, since whoever can run it already has the files.
+- A page is protected unless it is on the short list of browsing pages (OPEN_PAGES), so a page
+  added later can't be left open by mistake.
+- The password's hash and the key for sign-in cookies are in `login.json` in the data folder, not in
+  the database. So they are in no backup, and a restored catalogue needs its password set again.
+  If the file is damaged, nobody can make changes until a new password is set.
+- A device stays signed in until it is unused for 90 days. A new password signs all devices out.
+- After five wrong passwords, an address waits: 30 seconds, then longer each time, up to 15 minutes.
+- Visitors see what is on the pages: notes, prices and who has a book on loan included.
+- The page is plain HTTP, so the password is only as private as the network; Tailscale encrypts it.
+- Portable mode doesn't use it: it has its own access code (D34).

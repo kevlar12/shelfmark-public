@@ -72,9 +72,9 @@ Stack: Python 3.12 with `uv`; SQLite; Flask, served by `waitress`; Pillow and `z
 A standalone Docker Compose project on the home server. It shares nothing with other services there.
 
 - `web` – the web page, on port 8095, restarted automatically with the server.
-- `shelfmark` – one-off commands (`init`, `info`, `lookup`), run with `docker compose run --rm`.
+- `shelfmark` – one-off commands (`init`, `info`, `lookup`, `set-password`), run with `docker compose run --rm`.
 
-The web page is reached over Tailscale. There is no login (decision D16).
+The web page is reached over Tailscale. Browsing is open; an optional admin password protects changes (decision D42).
 Updates: `git pull && docker compose build && docker compose up -d web`.
 
 ### Data location
@@ -131,7 +131,7 @@ Nightly, to Dropbox, encrypted: `scripts/cloud-backup.py` (optional; see docs/in
 - **Genres.** My own short list, with suggestions from Wikidata's genre property, then Open Library's subjects. Assigned per work, and per series for the gaps.
 - **Merging works** linked to the same Wikidata entry (Odisseia and The Odyssey become one work with two editions), and offering Wikidata's facts where they disagree.
 - **Comics.** Check the model before cataloguing DC: crossovers may need more than one story series, or reading-order lists.
-- **Sharing.** A read-only snapshot page for family (no server, private details left out), or a read-only mode on the server. Logins only if others ever need to edit.
+- **Sharing.** A read-only snapshot page for family (no server, private details left out), or the server itself, where visitors can browse and only the admin can change things (D42).
 - **Restore test.** Restore a backup onto a spare folder and check books and photos are all there.
 - **Data-quality report.** What is missing or inconsistent across the catalogue.
 

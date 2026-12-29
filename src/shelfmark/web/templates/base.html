@@ -129,6 +129,10 @@
     .viewer .v-prev { left: .6rem; top: 50%; transform: translateY(-50%); }
     .viewer .v-next { right: .6rem; top: 50%; transform: translateY(-50%); }
     .viewer .v-close { top: .6rem; right: .6rem; font-size: 1.2rem; }
+    footer { max-width: 60rem; margin: 1rem auto 0; padding: 1rem; border-top: 1px solid var(--line); }
+    form.sign-in { max-width: 24rem; }
+    details.forgot { margin-top: 2rem; }
+    details.forgot summary { cursor: pointer; }
     dialog.ask { border: 0; border-radius: 8px; padding: 1.1rem 1.2rem; width: min(26rem, calc(100vw - 2rem)); color: var(--ink); box-shadow: 0 8px 30px rgba(0,0,0,.3); }
     dialog.ask::backdrop { background: rgba(0,0,0,.45); }
     dialog.ask button[hidden] { display: none; }
@@ -145,12 +149,14 @@
   <header>
     <a href="{{ url_for('library') }}">ShelfMark</a>
     {% if not locked %}<nav><a href="{{ url_for('series_index') }}">Series</a> <a href="{{ url_for('authors_index') }}">Authors</a> <a href="{{ url_for('sets_index') }}">Sets</a>{% if portable_local %} <a href="{{ url_for('portable_start') }}">Start page</a>{% endif %}</nav>
-    <a class="add-book" href="{{ url_for('add') }}" aria-label="Add book">+ Add<span class="wide"> book</span></a>{% endif %}
+    {% if can_edit %}<a class="add-book" href="{{ url_for('add') }}" aria-label="Add book">+ Add<span class="wide"> book</span></a>
+    {% elif request.endpoint != "sign_in" %}<a class="add-book" href="{{ url_for('sign_in', next=request.full_path if request.method == 'GET' else none) }}">Sign in</a>{% endif %}{% endif %}
   </header>
   <main>
     {% for message in get_flashed_messages() %}<div class="flash">{{ message }}</div>{% endfor %}
     {% block content %}{% endblock %}
   </main>
+  {% if signed_in %}<footer class="muted">Signed in as admin · <form method="post" action="{{ url_for('sign_out') }}" class="inline"><button class="linklike" type="submit">Sign out</button></form></footer>{% endif %}
   <dialog class="ask" id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
     <strong id="ask-title">ShelfMark</strong>
     <p id="ask-text"></p>

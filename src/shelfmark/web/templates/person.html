@@ -39,7 +39,7 @@
 <p class="muted">Linked to Wikidata, but there is no Wikipedia article in {{ languages|map('upper')|join(" or ") }}.</p>
 {% endif %}
 
-{% if person.duplicates %}
+{% if can_edit and person.duplicates %}
 <div class="note">
   {% for d in person.duplicates %}
   <form method="post" action="{{ url_for('person_merge', contributor_id=person.contributor_id, other_id=d.contributor_id) }}" class="inline">
@@ -65,11 +65,11 @@
   {% if person.wikidata_id %}
     <a class="button secondary" href="https://www.wikidata.org/wiki/{{ person.wikidata_id }}" rel="noopener" target="_blank">Wikidata {{ person.wikidata_id }}</a>
     {% if wiki_on %}<form method="post" action="{{ url_for('person_refresh', contributor_id=person.contributor_id) }}" class="inline"><button class="secondary" type="submit">Update bio</button></form>{% endif %}
-    <form method="post" action="{{ url_for('person_unlink', contributor_id=person.contributor_id) }}" class="inline"><button class="secondary" type="submit">Unlink</button></form>
+    {% if can_edit %}<form method="post" action="{{ url_for('person_unlink', contributor_id=person.contributor_id) }}" class="inline"><button class="secondary" type="submit">Unlink</button></form>{% endif %}
   {% elif wiki_on %}
     <a class="button" href="{{ url_for('person_link', contributor_id=person.contributor_id) }}">Link to Wikidata</a>
   {% endif %}
-  <a class="button secondary" href="{{ url_for('author_edit', contributor_id=person.contributor_id) }}">Edit name</a>
+  {% if can_edit %}<a class="button secondary" href="{{ url_for('author_edit', contributor_id=person.contributor_id) }}">Edit name</a>{% endif %}
 </div>
 {% if person.other_names %}
 <details class="chosen"><summary>Other names ({{ person.other_names|length }})</summary>

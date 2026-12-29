@@ -49,8 +49,9 @@ Everything goes into one SQLite file, with the photos next to it.
 
 ## Running it
 
-It runs in Docker on a home server. I reach it over Tailscale; it has no logins,
-so it should only be reachable from your own devices.
+It runs in Docker on a home server. I reach it over Tailscale. With an admin password set,
+anyone who can open it can browse, and only the admin can change things. Without one, anyone who
+can open it can change things too. Either way, keep it to your own network, not the open internet.
 
 The simplest way is `scripts/install.sh`, which asks a few questions and does the rest:
 see [docs/install.md](docs/install.md). By hand:
@@ -78,6 +79,8 @@ Settings in `.env`:
 Never commit `.env`: it holds your key and your email. It is in `.gitignore`.
 
 After pulling changes: `docker compose build && docker compose up -d web`.
+
+To set the admin password, or a new one: `docker compose run --rm shelfmark set-password`.
 
 During development, directly on the host:
 

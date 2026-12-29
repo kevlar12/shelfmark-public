@@ -60,8 +60,10 @@ The script asks a few questions. Press Enter to accept the suggestion in bracket
 
 - **Where to keep the catalogue.** A folder of your choice, with no spaces in its name.
 - **Which port.** 8095 unless something else uses it.
-- **Who can open it.** ShelfMark has no logins, so only allow devices you trust:
-  this computer, your home network, or only your [Tailscale](https://tailscale.com) devices.
+- **Who can open it.** This computer, your home network, or only your
+  [Tailscale](https://tailscale.com) devices.
+- **An admin password** (optional). With one, anyone who can open ShelfMark can browse your books,
+  notes and loans included, but only you can change anything. Without one, they can change things too.
 - **Your email address** (optional). Wikidata and Wikipedia, used for author bios and book
   summaries, only answer apps that give one. It is sent only to those services.
 - **A Google Books API key** (optional). Without one, Google sometimes says "too many
@@ -83,6 +85,16 @@ cd shelfmark
 git pull
 scripts/install.sh        # keep your settings when asked
 ```
+
+**The admin password:** to set one, or a new one if you forgot it, run this in the `shelfmark` folder:
+
+```sh
+docker compose run --rm shelfmark set-password
+```
+
+It works at once. It doesn't ask for the old password, your books are not touched, and every device
+has to sign in again. `docker compose run --rm shelfmark remove-password` switches the login off.
+The password is not in the backups: after restoring one to a new folder, set it again.
 
 **Backups:** plug in a USB drive (a different one from any ShelfMark drive) and run:
 
@@ -114,7 +126,7 @@ file (`.env`), which has your email address, is never uploaded.
 
 **If the server is lost:** install ShelfMark on the new one, run `scripts/cloud-backup.py setup` with
 the same Dropbox account and password, then restore to a new folder. Run `scripts/install.sh` again
-and give that folder as the place for the catalogue.
+and give that folder as the place for the catalogue. Set the admin password again too: it isn't in the backup.
 
 **A USB drive from your server:** to prepare a ShelfMark drive for someone else,
 install [uv](https://docs.astral.sh/uv/) and run `scripts/make-drive.sh /media/$USER/<drive name>`.

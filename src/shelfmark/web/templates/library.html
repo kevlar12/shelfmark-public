@@ -17,12 +17,12 @@
 {% endfor %}
 
 <h1>{% if filters.values()|select|list %}{{ books|length }} of {{ total }} books{% else %}Library <span class="muted">({{ total }})</span>{% endif %}</h1>
-{% if backup_warning %}<p class="note">{{ backup_warning }}</p>{% endif %}
-{% if blurbs_waiting %}<p class="note"><a href="{{ url_for('blurbs_page') }}">{{ blurbs_waiting }} edition{{ "s have" if blurbs_waiting != 1 else " has" }} a publisher's blurb waiting</a> to use as About this edition or synopsis.</p>{% endif %}
+{% if can_edit and backup_warning %}<p class="note">{{ backup_warning }}</p>{% endif %}
+{% if can_edit and blurbs_waiting %}<p class="note"><a href="{{ url_for('blurbs_page') }}">{{ blurbs_waiting }} edition{{ "s have" if blurbs_waiting != 1 else " has" }} a publisher's blurb waiting</a> to use as About this edition or synopsis.</p>{% endif %}
 {% if books %}<p class="muted export-link"><a href="{{ export_url }}">Export {{ "these" if filters.values()|select|list else "all" }} {{ books|length }} books</a></p>{% endif %}
-{% if in_bin %}<p class="muted export-link"><a href="{{ url_for('recycle_bin') }}">Recycle bin ({{ in_bin }})</a></p>{% endif %}
+{% if can_edit and in_bin %}<p class="muted export-link"><a href="{{ url_for('recycle_bin') }}">Recycle bin ({{ in_bin }})</a></p>{% endif %}
 {% if not total %}
-  <p>No books yet. <a href="{{ url_for('add') }}">Add the first one.</a></p>
+  <p>No books yet.{% if can_edit %} <a href="{{ url_for('add') }}">Add the first one.</a>{% endif %}</p>
 {% elif not books %}
   <p>Nothing matches. <a href="{{ url_for('library') }}">Show all books.</a></p>
 {% endif %}
@@ -35,11 +35,11 @@
     <button type="button" class="secondary" id="select-all">Select all {{ books|length }}</button>
     <span id="select-count" class="muted">0 selected</span>
     <span class="muted small range-hint">Shift-click to select a range</span>
-    <button type="submit" id="select-edit" disabled>Edit selected</button>
-    <button type="submit" class="secondary" id="select-lookup" formaction="{{ url_for('lookup_again') }}" disabled>Look up again</button>
+    {% if can_edit %}<button type="submit" id="select-edit" disabled>Edit selected</button>
+    <button type="submit" class="secondary" id="select-lookup" formaction="{{ url_for('lookup_again') }}" disabled>Look up again</button>{% endif %}
     <button type="submit" class="secondary" id="select-export" formaction="{{ url_for('export_page') }}" disabled>Export</button>
-    <button type="submit" class="secondary" id="select-wiki" formaction="{{ url_for('wikipedia_batch') }}" disabled>Find on Wikipedia</button>
-    <button type="button" class="danger" id="select-delete" disabled>Delete</button>
+    {% if can_edit %}<button type="submit" class="secondary" id="select-wiki" formaction="{{ url_for('wikipedia_batch') }}" disabled>Find on Wikipedia</button>
+    <button type="button" class="danger" id="select-delete" disabled>Delete</button>{% endif %}
   </span>
 </div>
 {% endif %}
@@ -60,25 +60,23 @@
   {% endfor %}
 </div>
 {% if books %}</form>
+{% if can_edit %}
 {# Its own form: if "back" brings this page back, the other buttons must never send to the delete address. #}
 <form id="delete-selected" method="post" action="{{ url_for('delete_selected') }}">
   <input type="hidden" name="back" value="{{ request.full_path }}"><span></span>
 </form>
+{% endif %}
 <script>
   // Select mode: tick boxes appear on the covers; tapping a cover ticks it instead of opening it.
   (function () {
     var form = document.getElementById('selection');
     var boxes = form.querySelectorAll('input[name=code]');
     var count = document.getElementById('select-count');
-    var edit = document.getElementById('select-edit');
+    var actions = form.querySelectorAll('.when-selecting button:not(#select-all)');   // fewer when not signed in
     function update() {
       var n = form.querySelectorAll('input[name=code]:checked').length;
       count.textContent = n + ' selected';
-      edit.disabled = n === 0;
-      document.getElementById('select-lookup').disabled = n === 0;
-      document.getElementById('select-export').disabled = n === 0;
-      document.getElementById('select-wiki').disabled = n === 0;
-      document.getElementById('select-delete').disabled = n === 0;
+      actions.forEach(function (b) { b.disabled = n === 0; });
       boxes.forEach(function (b) { b.closest('.cardwrap').classList.toggle('ticked', b.checked); });
     }
     document.getElementById('select-toggle').addEventListener('click', function () {
@@ -91,7 +89,7 @@
       boxes.forEach(function (b) { b.checked = !all; });
       update();
     });
-    document.getElementById('select-delete').addEventListener('click', function () {
+    {% if can_edit %}document.getElementById('select-delete').addEventListener('click', function () {
       var ticked = form.querySelectorAll('input[name=code]:checked'), n = ticked.length;
       if (!n) return;
       ask('Move ' + (n === 1 ? '1 book' : n + ' books') + ' to the recycle bin? You can restore ' +
@@ -106,7 +104,7 @@
         });
         del.submit();
       });
-    });
+    });{% endif %}
     // Shift-click: everything between the last book clicked and this one gets this one's state.
     var list = Array.prototype.slice.call(boxes), last = null;
     function clicked(box, shift) {

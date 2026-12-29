@@ -75,6 +75,7 @@ if [ -f .env ]; then
     if yes_no "    Keep them as they are" Y; then keep=yes; fi
 fi
 
+new_password=no
 if [ "$keep" = no ]; then
     say "    Press Enter to accept the suggestion in [brackets]."
     data_dir="$(ask "    Where should the catalogue and photos be kept" "$(setting DATA_DIR "$HOME/shelfmark-data")")"
@@ -85,7 +86,7 @@ if [ "$keep" = no ]; then
     port="$(ask "    Port for the web page" "$(setting SHELFMARK_PORT 8095)")"
     [[ "$port" =~ ^[0-9]+$ ]] && [ "$port" -ge 1024 ] && [ "$port" -le 65535 ] || fail "The port must be a number from 1024 to 65535."
 
-    say "    Who should be able to open it? ShelfMark has no logins, so keep it to devices you trust."
+    say "    Who should be able to open it? Keep it to devices you trust."
     say "      1  only this computer"
     say "      2  devices on your home network, and on Tailscale if you use it"
     tailscale_ip="$(command -v tailscale >/dev/null && tailscale ip -4 2>/dev/null | head -1 || true)"
@@ -97,6 +98,15 @@ if [ "$keep" = no ]; then
         3) [ -n "$tailscale_ip" ] || fail "Tailscale isn't running here."; bind="$tailscale_ip" ;;
         *) fail "Please choose 1, 2 or 3." ;;
     esac
+
+    if [ -f "$data_dir/login.json" ]; then
+        say "    An admin password is set: making changes needs it."
+        if yes_no "    Choose a new one (for example if you forgot it)" N; then new_password=yes; fi
+    else
+        say "    With an admin password, anyone who can open ShelfMark can browse your books, but only"
+        say "    you can change them. Without one, they can change them too."
+        if yes_no "    Set an admin password (you choose it in step 4)" Y; then new_password=yes; fi
+    fi
 
     say "    Wikidata and Wikipedia (author bios, book summaries) only answer apps that give an"
     say "    email address. Yours is sent only to the services ShelfMark asks. Leave empty to skip."
@@ -162,6 +172,11 @@ fi
 say
 say "4/5 Building and starting ShelfMark (the first time takes a few minutes)"
 docker compose build --quiet
+if [ "$new_password" = yes ]; then           # before it starts, so it is never open without it
+    tty=(); [ -t 0 ] || tty=(-T)
+    docker compose run --rm "${tty[@]}" shelfmark set-password \
+        || fail "The password was not set. Run this again, or answer n to the password question."
+fi
 docker compose up -d web
 check_host="$bind"
 [ "$check_host" = 0.0.0.0 ] && check_host=127.0.0.1
@@ -193,6 +208,11 @@ esac
 say
 say "    Back up the catalogue now and then: scripts/backup-usb.sh /media/$ME/<drive>"
 say "    Or every night to Dropbox, encrypted: scripts/cloud-backup.py setup (see docs/install.md)"
+if [ -f "$data_dir/login.json" ]; then
+    say "    If you forget the admin password: docker compose run --rm shelfmark set-password"
+else
+    say "    To let only you make changes: docker compose run --rm shelfmark set-password"
+fi
 say "    To update later: git pull, then run this script again and keep your settings."
 
 say

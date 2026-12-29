@@ -4,7 +4,7 @@
 <h1>Box sets <span class="muted">({{ total if q else sets|length }})</span></h1>
 {% with shown=sets|length, what="box sets" %}{% include "_list_search.html" %}{% endwith %}
 {% if q and not sets %}<p class="muted">No box sets match.</p>
-{% elif not sets %}<p class="muted">No box sets yet. Tick "This is a box set" when you <a href="{{ url_for('add') }}">add</a> one.</p>{% endif %}
+{% elif not sets %}<p class="muted">No box sets yet.{% if can_edit %} Tick "This is a box set" when you <a href="{{ url_for('add') }}">add</a> one.{% endif %}</p>{% endif %}
 <div class="grid">
   {% for s in sets %}
   <a class="card" href="{{ url_for('set_page', code=s.set_code) }}">

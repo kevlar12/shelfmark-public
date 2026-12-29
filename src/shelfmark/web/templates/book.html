@@ -12,9 +12,9 @@
   {% for l in wiki_text.links %}
     {{ "Edition" if l.level == "edition" else "Work" }}: <a class="plain" href="https://www.wikidata.org/wiki/{{ l.id }}" rel="noopener" target="_blank">{{ l.id }}</a>
     {%- if not l.articles %} (no Wikipedia article in English or Portuguese yet){% endif %}
-    · <form method="post" action="{{ url_for('book_wikipedia_unlink', code=book.copy_code) }}" class="inline"><input type="hidden" name="back" value="{{ request.full_path }}"><input type="hidden" name="level" value="{{ l.level }}"><button class="linklike" type="submit">unlink</button></form><br>
+    {% if can_edit %}· <form method="post" action="{{ url_for('book_wikipedia_unlink', code=book.copy_code) }}" class="inline"><input type="hidden" name="back" value="{{ request.full_path }}"><input type="hidden" name="level" value="{{ l.level }}"><button class="linklike" type="submit">unlink</button></form>{% endif %}<br>
   {% endfor %}
-  {% if wiki_on %}<form method="post" action="{{ url_for('book_wikipedia_refresh', code=book.copy_code) }}" class="inline"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="linklike" type="submit">update from Wikipedia</button></form>{% endif %}
+  {% if can_edit and wiki_on %}<form method="post" action="{{ url_for('book_wikipedia_refresh', code=book.copy_code) }}" class="inline"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="linklike" type="submit">update from Wikipedia</button></form>{% endif %}
 </div>
 {% endmacro %}
 {% macro people_links(names) %}{% for n in names %}<a class="plain" href="{{ url_for('person_find', name=n) }}">{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
@@ -35,7 +35,7 @@
   {% else %}<details><summary class="muted">In {{ s.name }}</summary><p class="prose">{{ s.text }}</p></details>{% endif %}
 {% endfor %}
 {% endif %}
-{% if not book.synopsis and not book.about %}
+{% if can_edit and not book.synopsis and not book.about %}
 <details class="write-synopsis">
   <summary class="muted small">Write a synopsis</summary>
   <form method="post" action="{{ url_for('book_synopsis', code=book.copy_code) }}">
@@ -76,7 +76,7 @@
     {%- if book.place and book.location %} › {% endif %}
     {%- if book.location %}<a class="plain" href="{{ url_for('library', location=book.location) }}">{{ book.location }}</a>{% endif %}</dd>{% endif %}
   {% if book.status == "lent" %}<dt>On loan</dt><dd>{% if book.lent_to %}to {{ book.lent_to }}{% else %}yes{% endif %}{% if book.lent_since %}, since {{ book.lent_since }}{% endif %}</dd>{% endif %}
-  <dt>Read</dt><dd>
+  <dt>Read</dt><dd>{% if not can_edit %}{{ "yes" if book.read else "not yet" }}{% else %}
     <form method="post" action="{{ url_for('book_read', code=book.copy_code) }}" class="inline">
       <input type="hidden" name="back" value="{{ request.full_path }}">
       <input type="hidden" name="read" value="{{ '0' if book.read else '1' }}">
@@ -91,20 +91,22 @@
         <a class="plain" href="{{ url_for('book_page', code=b.copy_code) }}">{{ b.title }}</a>&nbsp;({{ b.copy_code }})</label>{% endfor %}
       <button type="submit" class="secondary small">Also mark these as {{ "read" if book.read else "not read" }}</button>
     </form>
-    {% endif %}</dd>
-  <dt>Collectible</dt><dd>
+    {% endif %}{% endif %}</dd>
+  {% if can_edit %}<dt>Collectible</dt><dd>
     <form method="post" action="{{ url_for('book_collectible', code=book.copy_code) }}" class="inline">
       <input type="hidden" name="back" value="{{ request.full_path }}">
       <input type="hidden" name="collectible" value="{{ '0' if book.collectible else '1' }}">
       <label class="check readflag"><input type="checkbox" {% if book.collectible %}checked{% endif %} onchange="this.form.submit()"> {{ "Collectible" if book.collectible else "Not marked" }}</label>
       <noscript><button type="submit" class="secondary small">{{ "Unmark" if book.collectible else "Mark as collectible" }}</button></noscript>
     </form></dd>
+  {% elif book.collectible %}<dt>Collectible</dt><dd>yes</dd>{% endif %}
   {% for name in ["status", "condition", "acquired_from", "acquired_date", "price_paid", "notes"] if not (name == "status" and book.status == "lent") %}
     {% if book[name] %}<dt>{{ name|label }}</dt><dd>{{ book[name]|label if name in ["status", "condition"] else book[name] }}{% if name == "price_paid" %} {{ book.currency or "" }}{% endif %}</dd>{% endif %}
   {% endfor %}
   {% if book.signed %}<dt>Signed</dt><dd>yes</dd>{% endif %}
 </dl>
 
+{% if can_edit %}
 <div class="actions">
   <a class="button" href="{{ url_for('edit', code=book.copy_code) }}">Edit</a>
   {% if book.isbn13 %}<a class="button secondary" href="{{ url_for('lookup_again', code=book.copy_code, back=url_for('book_page', code=book.copy_code)) }}">Look up again</a>{% endif %}
@@ -114,6 +116,7 @@
     <button class="danger" type="submit">Delete</button>
   </form>
 </div>
+{% endif %}
 <script>
   // Arrow keys and sideways swipes move through the list (not while typing or viewing a photo).
   (function () {

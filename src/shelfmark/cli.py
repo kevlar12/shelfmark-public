@@ -100,6 +100,39 @@ def serve(
     waitress_serve(create_app(data_dir), host=host, port=port, threads=4)
 
 
+@app.command("set-password")
+def set_password(data_dir: DataDirOption = None) -> None:
+    """Set the admin password, or a new one if it was forgotten. Making changes then needs it."""
+    from shelfmark.core import login
+
+    paths = get_paths(data_dir)
+    paths.ensure_folders()
+    typer.echo(f"Choose the admin password, at least {login.MIN_LENGTH} characters. Nothing shows while you type.")
+    while True:
+        password = typer.prompt("Password", hide_input=True, confirmation_prompt="Again")
+        try:
+            login.set_password(paths, password)
+            break
+        except ValueError as exc:
+            typer.echo(str(exc))
+    typer.echo("Password set, and working from now on. Anyone who can open ShelfMark can browse it;")
+    typer.echo("making changes needs the password. Devices that were signed in have to sign in again.")
+
+
+@app.command("remove-password")
+def remove_password(
+    data_dir: DataDirOption = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Don't ask first.")] = False,
+) -> None:
+    """Switch the admin login off: anyone who can open ShelfMark can make changes."""
+    from shelfmark.core import login
+
+    paths = get_paths(data_dir)
+    if not yes:
+        typer.confirm("Let anyone who can open ShelfMark make changes, without a password?", abort=True)
+    typer.echo("The login is off." if login.remove_password(paths) else "There was no password set.")
+
+
 @app.command()
 def portable(
     data_dir: Annotated[Path, typer.Option("--data-dir", help="The catalogue's folder, on the drive.")],

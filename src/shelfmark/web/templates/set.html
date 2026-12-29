@@ -24,29 +24,31 @@
 
 <h2>Books in this set · {{ box.set_code }}</h2>
 {% if box.books %}
-<form method="post" action="{{ url_for('set_order', code=box.set_code) }}" id="order"></form>
+{% if can_edit %}<form method="post" action="{{ url_for('set_order', code=box.set_code) }}" id="order"></form>{% endif %}
 <ul class="members">
   {% for b in box.books %}
   <li>
-    <input class="pos" form="order" name="pos_{{ b.copy_code }}" value="{{ b.set_position or '' }}" inputmode="numeric" aria-label="Position">
+    {% if can_edit %}<input class="pos" form="order" name="pos_{{ b.copy_code }}" value="{{ b.set_position or '' }}" inputmode="numeric" aria-label="Position">
+    {% elif b.set_position %}<span class="muted">{{ b.set_position }}</span>{% endif %}
     {% if b.front %}<img src="{{ url_for('image', name=b.front|thumb) }}" alt="">{% else %}<span class="noimg"></span>{% endif %}
     <span class="grow"><a href="{{ url_for('book_page', code=b.copy_code, set=box.set_code) }}">{{ b.title }}</a>
       <span class="muted">{{ b.authors or "" }} · {{ b.copy_code }}</span></span>
-    <form method="post" action="{{ url_for('set_detach', code=box.set_code, book=b.copy_code) }}">
+    {% if can_edit %}<form method="post" action="{{ url_for('set_detach', code=box.set_code, book=b.copy_code) }}">
       <button class="secondary small" type="submit" aria-label="Take out of the set" title="Take out of the set">✕</button>
-    </form>
+    </form>{% endif %}
   </li>
   {% endfor %}
 </ul>
-<div class="actions" style="margin-top:.6rem">
+{% if can_edit %}<div class="actions" style="margin-top:.6rem">
   <button type="submit" form="order" class="secondary">Save order</button>
   <a class="button secondary" href="{{ url_for('batch', code=box.books|map(attribute='copy_code')|list, back=url_for('set_page', code=box.set_code)) }}">Edit all books in this set</a>
   <a class="button secondary" href="{{ url_for('lookup_again', code=box.books|map(attribute='copy_code')|list, back=url_for('set_page', code=box.set_code)) }}">Look up again</a>
-</div>
+</div>{% endif %}
 {% else %}
 <p class="muted">No books in this set yet.</p>
 {% endif %}
 
+{% if can_edit %}
 <h2>Add books</h2>
 <div class="actions" style="margin-top:0">
   <a class="button" href="{{ url_for('add', set=box.set_code) }}">+ Log a new book into this set</a>
@@ -65,5 +67,6 @@
 </div>
 <script id="hints" type="application/json">{{ hints|tojson }}</script>
 {% include "_suggest.js.html" %}
+{% endif %}
 {% include "_viewer.html" %}
 {% endblock %}

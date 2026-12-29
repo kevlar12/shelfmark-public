@@ -3,11 +3,11 @@
 {% block content %}
 <h1>Series <span class="muted">({{ total if q else series|length }})</span></h1>
 {% with shown=series|length, what="series" %}{% include "_list_search.html" %}{% endwith %}
-{% if not series %}<p class="muted">{{ "No series match." if q else "No series yet. Add one in a book's form." }}</p>{% endif %}
+{% if not series %}<p class="muted">{{ "No series match." if q else "No series yet. Add one in a book's form." if can_edit else "No series yet." }}</p>{% endif %}
 <ul class="index">
   {% for s in series %}
   <li><a href="{{ url_for('library', series=s.name) }}">{{ s.name }}</a>
-      <span class="muted">{{ "publisher series" if s.kind == "publisher" else "story series" }} · {{ s.copies }} · <a class="plain" href="{{ url_for('series_edit', series_id=s.series_id) }}">edit</a></span></li>
+      <span class="muted">{{ "publisher series" if s.kind == "publisher" else "story series" }} · {{ s.copies }}{% if can_edit %} · <a class="plain" href="{{ url_for('series_edit', series_id=s.series_id) }}">edit</a>{% endif %}</span></li>
   {% endfor %}
 </ul>
 {% endblock %}

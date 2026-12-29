@@ -11,7 +11,9 @@ At the top of every page:
 
 - **ShelfMark**: your library, all your books.
 - **Series**, **Authors**, **Sets**: lists of each.
-- **+ Add book**.
+- **+ Add book**, or **Sign in** if ShelfMark has an admin password and you haven't typed it on
+  this device. Without signing in you can look at everything and export it, but not change it.
+  **Sign out** is at the bottom of every page.
 
 ## Adding a book
 

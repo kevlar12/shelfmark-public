@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Sign in · ShelfMark{% endblock %}
+{% block content %}
+<h1>Admin sign in</h1>
+{% if broken %}
+<p class="note">ShelfMark can't read its password file, so nobody can sign in. Browsing still works.
+To fix it, set the password again on the server: in the <code>shelfmark</code> folder, run
+<code>docker compose run --rm shelfmark set-password</code>.</p>
+{% else %}
+{% if unsaved %}<p class="note"><strong>Nothing was saved,</strong> because you are not signed in. Sign in, then make the change again.
+If you had filled in a form, your browser's Back button may still have what you typed.</p>
+{% else %}<p>Anyone here can browse the catalogue. Adding and changing books needs the admin password.</p>{% endif %}
+{% if error %}<p class="note" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="{{ url_for('sign_in') }}" class="sign-in">
+  <input type="hidden" name="next" value="{{ next }}">
+  <input type="text" name="username" value="admin" autocomplete="username" hidden>
+  <label for="password">Password</label>
+  <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+  <div class="actions"><button type="submit">Sign in</button>
+    <a class="button secondary" href="{{ url_for('library') }}">Keep browsing</a></div>
+</form>
+<details class="muted small forgot"><summary>Forgotten the password?</summary>
+  <p>Set a new one on the server. In the <code>shelfmark</code> folder, run
+  <code>docker compose run --rm shelfmark set-password</code>. It doesn't ask for the old one, and your books are not touched.</p>
+</details>
+{% endif %}
+{% endblock %}

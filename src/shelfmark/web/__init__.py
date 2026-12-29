@@ -18,13 +18,14 @@ import secrets
 import shutil
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template, request,
                    send_from_directory, url_for)
 from markupsafe import Markup
 
 from shelfmark.config import get_paths
-from shelfmark.core import blurbs, catalogue, cloud, db, export, isbn as isbn_tools, people, refill, trash, wikidata, works
+from shelfmark.core import blurbs, catalogue, cloud, db, export, isbn as isbn_tools, login, people, refill, trash, wikidata, works
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core import porbase as porbase_module
@@ -341,7 +342,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         if person is None:
             abort(404)
         return render_template("person.html", person=person, languages=wikidata.LANGUAGES,
-                               wiki_on=wiki() is not None)
+                               wiki_on=g.can_edit and wiki() is not None)
 
     @app.get("/people/find")
     def person_find():
@@ -1028,8 +1029,100 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
 
     if portable is not None:
         install_portable(app, portable, paths)
+    install_login(app, paths, needed=portable is None)
 
     return app
+
+
+# ---------------------------------------------------------------- admin login
+
+LOGIN_COOKIE = "shelfmark_login"
+# The pages for browsing. Everything else needs the login, when there is one: a page added
+# later is protected until it is listed here. Only reading them is open (GET), never a form.
+OPEN_PAGES = {"library", "book_page", "series_index", "authors_index", "person_page", "person_find",
+              "sets_index", "set_page", "image", "export_page", "export_download", "static"}
+
+
+def install_login(app: Flask, paths, needed: bool) -> None:
+    """Changes only for whoever signed in with the admin password (core/login.py).
+
+    Without a password set, everyone may make changes, as before. Never needed in portable
+    mode, which has its own access code. Templates get can_edit, to leave out the buttons
+    that would only lead to the sign-in page, and signed_in, for Sign out.
+    """
+    attempts = login.Attempts()
+
+    def give_cookie(response, settings: dict):
+        # Lax: not sent with forms on other websites, so they can't make changes here.
+        response.set_cookie(LOGIN_COOKIE, login.new_token(settings), max_age=login.MAX_AGE,
+                            httponly=True, samesite="Lax", secure=request.is_secure)
+        return response
+
+    def local_path(target: str | None) -> str:
+        """Where to go after signing in: a page here, never another website."""
+        target = (target or "").rstrip("?")
+        if re.fullmatch(r"/(?![/\\])[^\x00-\x20\\]*", target):
+            return target
+        return url_for("library")
+
+    def sign_in_page(status: int = 200, **extra):
+        return render_template("login.html", broken=g.login_broken, **extra), status
+
+    @app.before_request
+    def login_guard():
+        g.login, g.login_broken, g.login_age = None, False, None
+        try:
+            g.login = login.load(paths) if needed else None
+        except login.LoginBroken:
+            g.login_broken = True
+        if g.login:
+            g.login_age = login.token_age(g.login, request.cookies.get(LOGIN_COOKIE, ""))
+        g.can_edit = g.login_age is not None or not (g.login or g.login_broken)
+        reading = request.method in ("GET", "HEAD")
+        if (g.can_edit or request.endpoint in (None, "sign_in", "sign_out")
+                or (reading and request.endpoint in OPEN_PAGES)):
+            return None
+        if reading:
+            return redirect(url_for("sign_in", next=request.full_path.rstrip("?")))
+        came_from = urlsplit(request.referrer or "")
+        back = f"{came_from.path}?{came_from.query}".rstrip("?") if came_from.netloc == request.host else None
+        return sign_in_page(401, unsaved=True, next=local_path(back))
+
+    @app.after_request
+    def login_renew(response):
+        """A device in use stays signed in. Not when this response signs it in or out."""
+        age = g.get("login_age")                 # None: not signed in, so never given a cookie here
+        if age is not None and age > login.RENEW_AFTER and request.endpoint not in ("sign_in", "sign_out"):
+            give_cookie(response, g.login)
+        return response
+
+    @app.context_processor
+    def login_context():
+        return {"can_edit": g.get("can_edit", False), "signed_in": g.get("login_age") is not None}
+
+    @app.route("/login", methods=["GET", "POST"])
+    def sign_in():
+        target = local_path(request.values.get("next"))
+        if g.can_edit:
+            return redirect(target)
+        if request.method == "GET" or g.login_broken:
+            return sign_in_page(next=target)
+        password = request.form.get("password", "")
+        right, wait = attempts.check(request.remote_addr or "", lambda: login.password_ok(g.login, password))
+        if right:
+            return give_cookie(redirect(target), g.login)
+        if wait:
+            minutes = -(-wait // 60)
+            pause = f"{wait} seconds" if wait < 60 else f"{minutes} minute{'s' if minutes != 1 else ''}"
+            return sign_in_page(429, next=target, error=f"Too many wrong passwords. Wait {pause}, then try again.")
+        return sign_in_page(401, next=target, error="That password isn't right.")
+
+    @app.post("/logout")
+    def sign_out():
+        response = redirect(url_for("library"))
+        if g.login_age is not None:
+            response.delete_cookie(LOGIN_COOKIE, httponly=True, samesite="Lax", secure=request.is_secure)
+        return response
 
 
 # ---------------------------------------------------------------- portable mode
