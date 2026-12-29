@@ -1,9 +1,11 @@
-{% macro photo_slot(view, required=False) %}
+{# paste: also a box to paste or drag a picture into (needs _paste.js.html on the page) #}
+{% macro photo_slot(view, required=False, paste=False) %}
   <div class="slot">
     <div class="label">{{ view|view_label }}{% if required %} *{% endif %} <span class="chosen-name" id="{{ view }}-name"></span></div>
     <div class="pick">
       <label>Camera<input type="file" name="{{ view }}" accept="image/*" capture="environment"></label>
       <label>Gallery / file<input type="file" name="{{ view }}_file" accept="image/*"></label>
     </div>
+    {% if paste %}<div class="pastebox" contenteditable="true" inputmode="none" role="textbox" aria-label="Paste or drag a picture here" data-hint="Paste a copied picture here, or drag one in"></div>{% endif %}
   </div>
 {% endmacro %}

@@ -61,7 +61,7 @@ def test_upgrade_from_version_2_keeps_photos(tmp_path):
                                    "0007_synopsis_and_about.sql", "0008_place_loans_read.sql",
                                    "0009_work_wikidata.sql", "0010_edition_wikidata.sql",
                                    "0011_sort_title.sql", "0012_trash.sql", "0013_collectible.sql",
-                                   "0014_shared_isbn.sql"]
+                                   "0014_shared_isbn.sql", "0015_wishlist.sql"]
     assert [tuple(r) for r in conn.execute("SELECT copy_id, set_id, view, path FROM image")] == \
         [(copy, None, "front", "B000001/front.jpg")]
     assert load_book(conn, "B000001")["photos"] == {"front": "B000001/front.jpg"}

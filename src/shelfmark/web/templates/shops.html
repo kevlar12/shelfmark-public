@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Shops · ShelfMark{% endblock %}
+{% block content %}
+<p class="muted small"><a class="plain" href="{{ url_for('wishlist_page') }}">‹ Wishlist</a></p>
+<h1>Shops <span class="muted">({{ shops|length }})</span></h1>
+<p class="muted">A shop is added when you first use it on the wishlist.</p>
+<ul class="members">
+  {% for s in shops %}
+  <li><span class="grow"><strong>{{ s.name }}</strong>{% if s.address %}<br><span class="muted">{{ s.address }}</span>{% endif %}{% if s.notes %}<br><span class="muted">{{ s.notes }}</span>{% endif %}</span>
+    {% if s.wishes %}<a class="button small" href="{{ url_for('wishlist_page', shop=s.shop_id) }}">{{ s.wishes }} book{{ "s" if s.wishes != 1 }}</a>{% endif %}
+    <a class="button secondary small" href="{{ url_for('shop_edit', shop_id=s.shop_id) }}">Edit</a></li>
+  {% endfor %}
+</ul>
+{% endblock %}

@@ -125,6 +125,7 @@ Nightly, to Dropbox, encrypted: `scripts/cloud-backup.py` (optional; see docs/in
 | 15 Cloud backup ✓ | `scripts/cloud-backup.py` uploads the catalogue and photos to Dropbox every night, encrypted with rclone crypt. 30 daily and 12 monthly copies; a restore command; a warning in the library when it stops working. |
 | 16 Sorting ✓ | Titles file without a leading article, by language; "Sort as" for exceptions, filled from PORBASE's markers. |
 | 17 Recycle bin ✓ | Deleted books can be restored for 30 days, with everything they had. |
+| 18 Wishlist ✓ | Books I want: which edition, links, shops and holds. "Got it" moves a book into the library. Box sets still to do. |
 
 ### Later, or still to decide
 

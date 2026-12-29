@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ shop.name }} · ShelfMark{% endblock %}
+{% block content %}
+<h1>Edit shop</h1>
+<form method="post">
+  <label for="name">Name *</label><input id="name" name="name" required value="{{ shop.name or '' }}">
+  <label for="address">Town or address</label><input id="address" name="address" value="{{ shop.address or '' }}">
+  <label for="notes">Notes <span class="muted">(opening hours, phone…)</span></label><textarea id="notes" name="notes">{{ shop.notes or '' }}</textarea>
+  <div class="actions"><button type="submit">Save</button> <a class="button secondary" href="{{ url_for('shops_page') }}">Cancel</a></div>
+</form>
+<form method="post" class="actions" action="{{ url_for('shop_delete', shop_id=shop.shop_id) }}" data-confirm="Delete “{{ shop.name }}”?" data-ok="Delete">
+  <button class="danger" type="submit">Delete shop</button></form>
+{% endblock %}

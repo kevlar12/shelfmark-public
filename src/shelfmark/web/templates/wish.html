@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_slot.html" import photo_slot %}
+{% from "_wish_bits.html" import price, hold, offer_fields %}
+{% block title %}{{ wish.title }} · Wishlist · ShelfMark{% endblock %}
+{% block content %}
+<p class="muted small"><a class="plain" href="{{ url_for('wishlist_page') }}">‹ Wishlist</a></p>
+<h1>{{ wish.title }}{% if wish.subtitle %}<br><span class="muted">{{ wish.subtitle }}</span>{% endif %}</h1>
+<p>{{ wish.authors|join(", ") }}{% if wish.translators %} <span class="muted">· translated by {{ wish.translators|join(", ") }}</span>{% endif %}{% if wish.illustrators %} <span class="muted">· illustrated by {{ wish.illustrators|join(", ") }}</span>{% endif %}</p>
+{% if wish.photo %}<div class="photos"><figure><a href="{{ url_for('image', name=wish.photo) }}"><img src="{{ url_for('image', name=wish.photo|thumb) }}" alt="Cover"></a></figure></div>{% endif %}
+
+<h2>{{ "This edition only" if wish.exact else "Any edition will do" }}</h2>
+{% if wish.recognise %}<p class="prose">{{ wish.recognise }}</p>{% endif %}
+<dl>
+  {% for name in ["isbn13", "publisher", "publication_year", "language", "format", "edition_statement", "printing"] if wish[name] %}
+    <dt>{{ name|label }}</dt><dd>{{ wish[name]|label if name == "format" else wish[name] }}</dd>
+  {% endfor %}
+  {% for prefix, label in [("story", "Series"), ("publisher", "Publisher series")] if wish[prefix ~ "_series"] %}
+    <dt>{{ label }}</dt><dd>{{ wish[prefix ~ "_series"] }}{% if wish[prefix ~ "_number"] %} #{{ wish[prefix ~ "_number"] }}{% endif %}</dd>
+  {% endfor %}
+</dl>
+
+<h2>Where to get it</h2>
+{% if not wish.offers %}<p class="muted">{{ "Nowhere yet." if can_edit else "No links yet." }}</p>{% endif %}
+<ul class="offers">
+  {% for o in wish.offers %}
+  <li>
+    {% if can_edit and o.photo %}<a href="{{ url_for('image', name=o.photo) }}"><img src="{{ url_for('image', name=o.photo|thumb) }}" alt="Photo of the copy"></a>{% endif %}
+    <span class="grow">
+      {% if o.url %}<a href="{{ o.url }}" rel="noopener noreferrer" target="_blank"><strong>{{ o.shop }}</strong></a>{% else %}<strong>{{ o.shop }}</strong>{% endif %}
+      {% if o.price is not none %} · {{ price(o.price, o.currency) }}{% endif %}{% if o.seen_on %} <span class="muted">(seen {{ o.seen_on }})</span>{% endif %}
+      {% if can_edit %}
+      {% if o.condition %} · {{ o.condition|label }}{% endif %}
+      {% if o.on_hold %}<br>{{ hold(o) }}{% if o.hold_name %} for {{ o.hold_name }}{% endif %}{% endif %}
+      {% if not o.url and o.address %}<br><span class="muted">{{ o.address }}</span>{% endif %}
+      {% if o.note %}<br><span class="muted">{{ o.note }}</span>{% endif %}
+      {% endif %}
+    </span>
+    {% if can_edit %}
+    <a class="button small" href="{{ url_for('add', wish=wish.wish_code, offer=o.offer_id) }}">Got it here</a>
+    <a class="button secondary small" href="{{ url_for('offer_edit', code=wish.wish_code, offer_id=o.offer_id) }}">Edit</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% if can_edit %}
+<details class="new-offer"><summary>+ Add a link to an online shop</summary>
+  <form method="post" action="{{ url_for('offer_add', code=wish.wish_code) }}">
+    {{ offer_fields(offer, true, conditions, today) }}
+    <div class="actions"><button type="submit">Add link</button></div>
+  </form>
+</details>
+<details class="new-offer"><summary>+ Add a copy seen in a bookshop</summary>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('offer_add', code=wish.wish_code) }}">
+    {{ offer_fields(offer, false, conditions, today) }}
+    {{ photo_slot("copy", paste=True) }}
+    <div class="actions"><button type="submit">Add copy</button></div>
+  </form>
+</details>
+
+<h2>For me <span class="muted small">(visitors don't see this, or the bookshops)</span></h2>
+<dl>
+  <dt>Status</dt><dd>{{ wish.status|label }}</dd>
+  <dt>Priority</dt><dd>{{ wish.priority|label }}</dd>
+  {% if wish.max_price is not none %}<dt>Most I'd pay</dt><dd>{{ price(wish.max_price, wish.currency) }}</dd>{% endif %}
+  {% if wish.notes %}<dt>Notes</dt><dd class="prose">{{ wish.notes }}</dd>{% endif %}
+</dl>
+<div class="actions">
+  <a class="button" href="{{ url_for('add', wish=wish.wish_code) }}">Got it</a>
+  <a class="button secondary" href="{{ url_for('wish_edit', code=wish.wish_code) }}">Edit</a>
+  <form method="post" action="{{ url_for('wish_delete', code=wish.wish_code) }}"
+        data-confirm="Take “{{ wish.title }}” off the wishlist? Its links, holds and photos go too. This cannot be undone." data-ok="Delete">
+    <button class="danger" type="submit">Delete</button>
+  </form>
+</div>
+<script id="hints" type="application/json">{{ hints|tojson }}</script>
+{% include "_pick.js.html" %}
+{% include "_paste.js.html" %}
+{% include "_suggest.js.html" %}
+{% endif %}
+{% endblock %}

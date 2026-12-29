@@ -1,0 +1,58 @@
+<script>
+  // Pictures pasted or dragged into a .pastebox go to the slot's "Gallery / file" input, and so are
+  // sent like any chosen file. Uses the paste event, as the clipboard buttons browsers offer
+  // need https, and ShelfMark is on plain http.
+  (function () {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.pastebox'));
+    if (!boxes.length) return;
+    function picture(data) {
+      return Array.prototype.filter.call((data && data.files) || [], function (f) { return /^image\/(?!svg)/.test(f.type); })[0];
+    }
+    function say(box, text) { box.textContent = ''; box.dataset.hint = text; }
+    function use(box, file) {
+      var input = box.closest('.slot').querySelector('input[type=file]:not([capture])'), list = new DataTransfer();
+      list.items.add(file);
+      input.files = list.files;
+      input.dispatchEvent(new Event('change', {bubbles: true}));      // shows the name, and the picture below
+    }
+    function take(box, data) {
+      var file = picture(data);
+      if (file) use(box, file);
+      else say(box, 'That was not a picture. In the shop, right-click the cover (on a phone, press and hold), choose Copy image, then paste it here.');
+    }
+    boxes.forEach(function (box) {
+      box.addEventListener('paste', function (e) { e.preventDefault(); e.stopPropagation(); take(box, e.clipboardData); });
+      box.addEventListener('input', function () { box.textContent = ''; });          // nothing can be typed in it
+      box.addEventListener('dragover', function (e) { e.preventDefault(); box.classList.add('over'); });
+      box.addEventListener('dragleave', function () { box.classList.remove('over'); });
+      box.addEventListener('drop', function (e) {
+        e.preventDefault(); e.stopPropagation(); box.classList.remove('over'); take(box, e.dataTransfer);
+      });
+      box.closest('.slot').addEventListener('change', function (e) {                 // whichever way it was chosen
+        var file = e.target.files && e.target.files[0];
+        say(box, 'Paste or drag another picture to replace it');
+        if (!file) return;
+        var img = document.createElement('img');
+        img.alt = 'The chosen picture';
+        img.src = URL.createObjectURL(file);
+        img.onload = function () { URL.revokeObjectURL(img.src); };
+        img.onerror = function () { img.remove(); };                                 // a kind the browser can't show
+        box.appendChild(img);
+      });
+    });
+    // Ctrl+V anywhere on the page works too, unless there is text to paste into a field.
+    document.addEventListener('paste', function (e) {
+      var open = boxes.filter(function (b) { return b.offsetParent !== null && !b.closest('details:not([open])'); }), file = picture(e.clipboardData);
+      if (!file || open.length !== 1) return;
+      if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.clipboardData.getData('text/plain')) return;
+      e.preventDefault();
+      use(open[0], file);
+    });
+    // A picture dropped beside the box would otherwise open in place of the form.
+    ['dragover', 'drop'].forEach(function (name) {
+      document.addEventListener(name, function (e) {
+        if (!/INPUT|TEXTAREA/.test(e.target.tagName) || picture(e.dataTransfer)) e.preventDefault();
+      });
+    });
+  })();
+</script>

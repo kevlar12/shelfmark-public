@@ -1,0 +1,29 @@
+{% macro price(amount, currency) %}{{ {"GBP": "£", "EUR": "€", "USD": "$"}.get(currency, currency ~ " ") }}{{ "%.2f"|format(amount) }}{% endmacro %}
+{% macro hold(o) %}<span class="hold{% if o.hold_over %} over{% endif %}">{% if o.hold_over %}Hold ended {{ o.hold_until }}{% else %}On hold{% if o.hold_until %} until {{ o.hold_until }}{% endif %}{% endif %}</span>{% endmacro %}
+{% macro offer_fields(offer, online, conditions, today) %}
+  <input type="hidden" name="online" value="{{ 1 if online else 0 }}">
+  {% if online %}
+  <label>Link to the book's own page in the shop *
+    <input name="url" type="text" inputmode="url" autocomplete="off" required placeholder="https://www.waterstones.com/book/…" value="{{ offer.url or '' }}"></label>
+  <div class="row">
+    <div><label>Shop (empty: named after the website)</label><input name="shop" data-suggest="shops" autocomplete="off" aria-label="Shop" value="{{ offer.shop or '' }}"></div>
+  {% else %}
+  <div class="row">
+    <div><label>Shop *</label><input name="shop" data-suggest="shops" autocomplete="off" required aria-label="Shop" value="{{ offer.shop or '' }}"></div>
+    {% if not offer.offer_id %}<div><label>Town or address (only the first time)</label><input name="address" autocomplete="off" aria-label="Town or address" value="{{ offer.address or '' }}"></div>{% endif %}
+    <div><label>Condition</label><select name="condition" aria-label="Condition"><option value=""></option>
+      {% for c in conditions %}<option value="{{ c }}" {% if offer.condition == c %}selected{% endif %}>{{ c|label }}</option>{% endfor %}</select></div>
+  {% endif %}
+    <div><label>Price</label><input name="price" inputmode="decimal" aria-label="Price" value="{{ offer.price if offer.price is not none and offer.price is defined else '' }}"></div>
+    <div><label>Currency</label><input name="currency" aria-label="Currency" value="{{ offer.currency or 'GBP' }}"></div>
+    <div><label>Seen on</label><input name="seen_on" type="date" aria-label="Seen on" value="{{ offer.seen_on or ('' if offer.offer_id else today) }}"></div>
+  </div>
+  {% if not online %}
+  <label class="check"><input type="checkbox" name="on_hold" {% if offer.on_hold %}checked{% endif %}> They are holding it for me</label>
+  <div class="row">
+    <div><label>Until</label><input name="hold_until" type="date" aria-label="Held until" value="{{ offer.hold_until or '' }}"></div>
+    <div><label>Under what name</label><input name="hold_name" autocomplete="off" aria-label="Held under what name" value="{{ offer.hold_name or '' }}"></div>
+  </div>
+  {% endif %}
+  <label>Note</label><input name="note" autocomplete="off" aria-label="Note" value="{{ offer.note or '' }}">
+{% endmacro %}

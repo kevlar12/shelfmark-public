@@ -11,6 +11,7 @@
     <input type="hidden" name="token" value="{{ token }}">
     <input type="hidden" name="looked_up" value="{{ looked_up }}">
   {% endif %}
+  {% if book.wish and not editing %}<input type="hidden" name="wish" value="{{ book.wish }}">{% endif %}
   <input type="hidden" name="isbn_method" value="{{ book.isbn_method or 'none' }}">
 
   {% if same_isbn %}

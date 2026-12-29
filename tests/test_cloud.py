@@ -13,7 +13,7 @@ import pytest
 from PIL import Image
 
 from shelfmark.config import get_paths
-from shelfmark.core import catalogue, cloud, db, trash
+from shelfmark.core import catalogue, cloud, db, trash, wishlist
 from shelfmark.core.catalogue import BookInput, Upload, save_book
 from shelfmark.web import create_app
 
@@ -102,6 +102,17 @@ def test_backs_up_encrypted_and_restores_everything(env, tmp_path, monkeypatch, 
         backup.restore(str(tmp_path / "back"), None)
     with pytest.raises(backup.Problem, match="No such copy"):
         backup.restore(str(tmp_path / "other"), "2020-01-01")
+
+
+@needs_rclone
+def test_restores_the_wishlist_photos(env, tmp_path, monkeypatch, capsys):
+    conn, paths, _ = env
+    code = wishlist.save_wish(conn, paths, wishlist.WishInput(title="Dune"), photo(tmp_path, "gold").data)
+    wishlist.save_offer(conn, paths, code, wishlist.OfferInput(shop="Voltaire"), photo(tmp_path, "pink").data)
+    set_up(monkeypatch)
+    backup.restore(str(tmp_path / "back"), None)
+    assert "4 of 4 photos" in capsys.readouterr().out
+    assert len(list((tmp_path / "back/images" / code).glob("*.jpg"))) == 4        # with thumbnails
 
 
 @needs_rclone

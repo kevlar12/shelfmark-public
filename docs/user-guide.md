@@ -11,6 +11,7 @@ At the top of every page:
 
 - **ShelfMark**: your library, all your books.
 - **Series**, **Authors**, **Sets**: lists of each.
+- **Wishlist**: books you want.
 - **+ Add book**, or **Sign in** if ShelfMark has an admin password and you haven't typed it on
   this device. Without signing in you can look at everything and export it, but not change it.
   **Sign out** is at the bottom of every page.
@@ -89,6 +90,34 @@ on the Add book page and photograph the case. Then, on the set's page, either
 are its books' place and shelf.
 
 ![A box set](screenshots/set.png)
+
+## Wishlist
+
+**Wishlist** is for books you want but don't own yet. Press **+ Add to wishlist**. Type the ISBN
+and press **Look up**, or fill in the form by hand. Only the title is needed.
+
+**The cover** can come from a shop's page: right-click the picture there (on a phone, press and hold),
+choose **Copy image**, then paste it on the form. On a computer you can also drag it in. Leave it out
+if there is no cover yet, and add it later with **Edit**.
+
+**Which edition.** Choose **This edition only** or **Any edition will do**. ISBNs are sometimes used
+again, so a cover photo and a line under **How to recognise it** are the surest guide in a shop.
+
+**Where to get it.** On the book's wishlist page, add as many as you like:
+
+- **A link to an online shop**: paste the address of the book's own page. The price is what you typed
+  on that day; ShelfMark doesn't check it.
+- **A copy seen in a bookshop**: the shop, price, condition and a photo. If they are keeping it for
+  you, tick **They are holding it for me** and say until when. Held books come first in the list.
+
+ShelfMark remembers each shop. **Shops** lists them, and shows which books you want from each.
+
+**When you have the book**, press **Got it**, or **Got it here** next to the shop. Photograph the book
+as usual; the form is filled in from the wishlist. Once you save, the book is in your library and off
+the wishlist.
+
+**What visitors see** without signing in: the books, which edition, and the online links with their
+prices. Bookshops, holds, priority, status, the most you'd pay and your notes are only for you.
 
 ## Several books at once
 

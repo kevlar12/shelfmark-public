@@ -445,3 +445,23 @@ belong to one edition only, so adding a second one overwrote the first one's det
   It starts with the same details, so nothing is lost. This also repairs books mixed up before.
 - Typing an ISBN that another edition has, in the edit form, still stops the save, as it is often
   a mistake. A tick box then allows it.
+
+## D44 A wishlist, apart from the library
+
+- A wish is not a copy with a status "wanted". It has its own tables (`wish`, `offer`, `shop`), so no
+  list, count, export or tidy-up of the library has to leave it out.
+- It holds the edition's details as typed, not links to the work and edition tables: those are for
+  books I own, and are tidied away when no copy uses them.
+- Any number of offers per wish: a product page (with a link) or a copy seen in a shop (without).
+  A hold belongs to the offer, so "on hold" can never disagree with where the book is held.
+- Prices are typed. Shops block programs that read their pages, and a wrong price is worse than an old one.
+- Shops are typed once. A link names its own shop from its address. Only http and https links are kept.
+- Visitors see a wish through one list of allowed fields (`PUBLIC_WISH`, `PUBLIC_OFFER`), so a field
+  added later is private until it is listed. Photos of copies in shops are refused too.
+- "Got it" goes through the normal add form, so photos, lookup and the shared-ISBN question (D43) all
+  apply. The wish is removed only once the book is saved. If the ISBN in hand is another one, the
+  wish's edition details are left out, and the form says so.
+- Single books only for now. Box sets are to follow.
+- Most covers are copied from a shop's page, so the picture boxes also take a pasted or dragged one.
+  ShelfMark never fetches a picture from an address itself: shops block that, and it would let a
+  pasted link make the server open other addresses on the network.

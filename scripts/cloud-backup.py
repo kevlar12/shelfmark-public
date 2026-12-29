@@ -404,6 +404,9 @@ def restore(folder: str, date: str | None) -> None:
     photos = dict(conn.execute("SELECT path, sha256 FROM image"))
     for (data,) in conn.execute("SELECT data_json FROM trash"):       # the recycle bin's photos too
         photos.update((image["path"], image["sha256"]) for image in json.loads(data)["images"])
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'wish'").fetchone():   # and the wishlist's
+        for table in ("wish", "offer"):
+            photos.update(conn.execute(f"SELECT photo, photo_sha256 FROM {table} WHERE photo IS NOT NULL"))
     conn.close()
 
     print("2/3 The photos")

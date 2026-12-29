@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_slot.html" import photo_slot %}
+{% block title %}{{ "Edit" if editing else "Add to wishlist" }} · ShelfMark{% endblock %}
+{% macro text(name, label, more="") %}<div><label for="{{ name }}">{{ label }}</label><input id="{{ name }}" name="{{ name }}" value="{{ wish[name] if wish[name] is not none and wish[name] is defined else '' }}" {{ more|safe }}></div>{% endmacro %}
+{% block content %}
+<h1>{{ "Edit " ~ editing if editing else "Add to wishlist" }}</h1>
+{% for n in notes %}<div class="note">{{ n }}</div>{% endfor %}
+{% if not editing %}
+<form method="post" class="portable-box">
+  <strong>Have the ISBN?</strong> <span class="muted">Type it, and most of the form is filled in for you.</span>
+  <input name="find_isbn" inputmode="numeric" autocomplete="off" aria-label="ISBN to look up">
+  <p><button type="submit" name="find" value="1" class="secondary">Look up</button></p>
+</form>
+{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <h2>Book</h2>
+  <label for="title">Title *</label>
+  <input id="title" name="title" value="{{ wish.title or '' }}" required>
+  <div class="findwork">
+    <button type="button" class="secondary small" id="findwork">Find work by title</button>
+    <span class="muted">Fills empty author and series fields from library records.</span>
+    <div id="findwork-results"></div>
+  </div>
+  <div class="row">{{ text("subtitle", "Subtitle") }}{{ text("language", "Language (e.g. eng, por)") }}</div>
+  <div class="row">
+    {% for name in ["authors", "translators", "illustrators"] %}
+    <div><label for="{{ name }}">{{ name|label }} (one per line)</label><textarea id="{{ name }}" name="{{ name }}">{{ wish[name]|lines }}</textarea></div>
+    {% endfor %}
+  </div>
+  <div class="row">{{ text("story_series", "Story series (e.g. Malazan)", 'data-suggest="story_series" autocomplete="off"') }}{{ text("story_number", "Number") }}</div>
+
+  <h2>Which edition</h2>
+  <label class="check"><input type="radio" name="exact" value="1" {% if wish.exact %}checked{% endif %}> This edition only</label>
+  <label class="check"><input type="radio" name="exact" value="0" {% if not wish.exact %}checked{% endif %}> Any edition will do</label>
+  <div class="row">
+    {{ text("isbn13", "ISBN", 'inputmode="numeric"') }}
+    {{ text("publisher", "Publisher", 'data-suggest="publishers" autocomplete="off"') }}
+    {{ text("publication_year", "Year", 'inputmode="numeric"') }}
+    <div><label for="format">Format</label><select id="format" name="format"><option value=""></option>
+      {% for f in formats %}<option value="{{ f }}" {% if wish.format == f %}selected{% endif %}>{{ f|label }}</option>{% endfor %}</select></div>
+    {{ text("edition_statement", "Edition statement") }}
+    {{ text("printing", "Printing") }}
+  </div>
+  <div class="row">{{ text("publisher_series", "Publisher series (e.g. SF Masterworks)", 'data-suggest="publisher_series" autocomplete="off"') }}{{ text("publisher_number", "Number") }}</div>
+  <label for="recognise">How to recognise it <span class="muted">(for example: yellow cover, black spine, no number)</span></label>
+  <textarea id="recognise" name="recognise">{{ wish.recognise or '' }}</textarea>
+  {% if wish.photo %}<div class="photos"><figure><img src="{{ url_for('image', name=wish.photo|thumb) }}" alt="Cover"></figure></div>{% endif %}
+  {{ photo_slot("cover", paste=True) }}
+
+  <h2>For me <span class="muted small">(visitors don't see this)</span></h2>
+  <div class="row">
+    <div><label for="status">Status</label><select id="status" name="status">
+      {% for s in statuses %}<option value="{{ s }}" {% if wish.status == s %}selected{% endif %}>{{ s|label }}</option>{% endfor %}</select></div>
+    <div><label for="priority">Priority</label><select id="priority" name="priority">
+      {% for p in priorities %}<option value="{{ p }}" {% if (wish.priority or "normal") == p %}selected{% endif %}>{{ p|label }}</option>{% endfor %}</select></div>
+    {{ text("max_price", "Most I'd pay", 'inputmode="decimal"') }}
+    <div><label for="currency">Currency</label><input id="currency" name="currency" value="{{ wish.currency or 'GBP' }}"></div>
+  </div>
+  <label for="notes">Notes</label>
+  <textarea id="notes" name="notes">{{ wish.notes or '' }}</textarea>
+  <div class="actions"><button type="submit">Save</button>
+    <a class="button secondary" href="{{ url_for('wish_page', code=editing) if editing else url_for('wishlist_page') }}">Cancel</a></div>
+</form>
+<script id="hints" type="application/json">{{ hints|tojson }}</script>
+{% include "_pick.js.html" %}
+{% include "_paste.js.html" %}
+{% include "_suggest.js.html" %}
+{% include "_findwork.js.html" %}
+{% endblock %}

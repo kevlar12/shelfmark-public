@@ -84,6 +84,11 @@ There are two kinds of series, because they attach at different levels:
 - `parent_id` allows sub-series, for example the numbered and unnumbered runs of SF Masterworks.
 - A book can be in one series of each kind, both optional. The form has a box for each.
 
+### Wish, offer and shop
+A book I want, not one I own (decision D44). A `wish` holds the book and edition as typed, with a code
+(`W0001`) that names its photo folder. An `offer` is somewhere to get it: a product page if it has a `url`,
+otherwise a copy seen in a `shop`, perhaps on hold. They have no links to the tables above.
+
 ### Source record
 Every lookup response, stored raw, including "not found" results.
 Manual entries also get a record, with `source = 'manual'`. Every value then has a traceable origin.

@@ -41,6 +41,18 @@
     .chosen ul { margin: .4rem 0; padding-left: 1.2rem; }
     label.check { display: flex; gap: .5rem; align-items: center; font-weight: 400; margin-top: .8rem; }
     label.check input { width: auto; }
+    .offers { list-style: none; padding: 0; margin: .5rem 0; }
+    .offers li { display: flex; gap: .8rem; align-items: flex-start; flex-wrap: wrap; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+    .offers .grow { flex: 1 1 14rem; overflow-wrap: anywhere; }
+    .offers img { width: 4rem; border-radius: 3px; }
+    .hold { color: #8a5a00; font-weight: 600; }
+    .hold.over { color: #a33; }
+    details.new-offer { margin: .6rem 0; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+    details.new-offer summary { cursor: pointer; font-weight: 600; }
+    .pastebox { margin-top: .5rem; padding: .8rem; min-height: 3rem; border: 2px dashed var(--line); border-radius: 6px; background: #fff; text-align: center; cursor: pointer; caret-color: transparent; }
+    .pastebox::before { content: attr(data-hint); color: var(--muted); font-size: .85rem; }
+    .pastebox:focus, .pastebox.over { outline: none; border-color: var(--accent); background: #eef4fa; }
+    .pastebox img { display: block; height: 9rem; margin: .5rem auto 0; border-radius: 4px; }
     .same-isbn { border: 2px solid var(--accent); border-radius: 8px; background: #fff; padding: .4rem 1rem .6rem; margin: 1rem 0; }
     .same-isbn legend { float: left; width: 100%; font-weight: 600; padding: .3rem 0 0; }
     .same-isbn legend + label { clear: both; }
@@ -154,7 +166,7 @@
 <body>
   <header>
     <a href="{{ url_for('library') }}">ShelfMark</a>
-    {% if not locked %}<nav><a href="{{ url_for('series_index') }}">Series</a> <a href="{{ url_for('authors_index') }}">Authors</a> <a href="{{ url_for('sets_index') }}">Sets</a>{% if portable_local %} <a href="{{ url_for('portable_start') }}">Start page</a>{% endif %}</nav>
+    {% if not locked %}<nav><a href="{{ url_for('series_index') }}">Series</a> <a href="{{ url_for('authors_index') }}">Authors</a> <a href="{{ url_for('sets_index') }}">Sets</a> <a href="{{ url_for('wishlist_page') }}">Wishlist</a>{% if portable_local %} <a href="{{ url_for('portable_start') }}">Start page</a>{% endif %}</nav>
     {% if can_edit %}<a class="add-book" href="{{ url_for('add') }}" aria-label="Add book">+ Add<span class="wide"> book</span></a>
     {% elif request.endpoint != "sign_in" %}<a class="add-book" href="{{ url_for('sign_in', next=request.full_path if request.method == 'GET' else none) }}">Sign in</a>{% endif %}{% endif %}
   </header>

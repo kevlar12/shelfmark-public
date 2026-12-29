@@ -14,9 +14,11 @@ from __future__ import annotations
 import json
 import re
 import os
+import posixpath
 import secrets
 import shutil
 import time
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -25,7 +27,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
 from markupsafe import Markup
 
 from shelfmark.config import get_paths
-from shelfmark.core import blurbs, catalogue, cloud, db, export, isbn as isbn_tools, login, people, refill, trash, wikidata, works
+from shelfmark.core import blurbs, catalogue, cloud, db, export, isbn as isbn_tools, login, people, refill, trash, wikidata, wishlist, works
 from shelfmark.core.barcode import decode
 from shelfmark.core import nls as nls_module
 from shelfmark.core import porbase as porbase_module
@@ -45,7 +47,8 @@ LIST_FIELDS = ("authors", "translators", "illustrators")
 INT_FIELDS = ("first_published_year", "publication_year", "pages", "set_position")
 LABELS = {"about": "About this edition", "isbn13": "ISBN", "very_good": "Very good", "mass_market": "Mass-market paperback",
           "trade_paperback": "Trade paperback"}
-VIEW_LABELS = {"imprint": "Imprint page", "barcode": "Barcode close-up"}
+VIEW_LABELS = {"imprint": "Imprint page", "barcode": "Barcode close-up", "cover": "Cover picture (optional)",
+               "copy": "Photo of the copy (optional)"}
 
 
 class NoCatalogue:
@@ -145,6 +148,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             "borrowers": q("SELECT DISTINCT lent_to FROM copy ORDER BY 1"),
             "publishers": q("SELECT DISTINCT publisher FROM edition ORDER BY publisher"),
             "people": q("SELECT DISTINCT name FROM contributor ORDER BY name"),
+            "shops": q("SELECT name FROM shop ORDER BY name"),
         }
 
     def clear_old_pending():
@@ -196,10 +200,10 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         if typed and not book.isbn13:
             flash(f"'{typed}' is not a valid ISBN, so it was not saved.")
 
-    def uploads_from_request() -> dict[str, catalogue.Upload]:
+    def uploads_from_request(views=VIEWS) -> dict[str, catalogue.Upload]:
         """Each photo slot has two inputs: '<view>' (camera) and '<view>_file' (gallery or file)."""
         out = {}
-        for view in VIEWS:
+        for view in views:
             for field in (view, f"{view}_file"):
                 f = request.files.get(field)
                 if f and f.filename:
@@ -467,6 +471,9 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
 
     @app.get("/images/<path:name>")
     def image(name):
+        name = posixpath.normpath(name)           # 'x/../W0001/…' is W0001's too
+        if not g.can_edit and name.startswith("W") and not wishlist.is_public_photo(conn(), name):
+            abort(404)                            # a copy seen in a shop: private, like the rest of it
         return send_from_directory(paths.images, name)
 
     @app.get("/pending/<token>/<view>")
@@ -479,17 +486,21 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
     def add():
         in_set = request.values.get("set", "").strip() or None     # "add a book to this set"
         box = catalogue.load_set(conn(), in_set) if in_set else None
+        wish = wishlist.load_wish(conn(), request.values.get("wish", ""))        # "Got it" on the wishlist
+        offer = next((o for o in wish["offers"] if str(o["offer_id"]) == request.values.get("offer")), None) \
+            if wish else None
         if request.method == "GET":
-            return render_template("add.html", views=VIEWS, required=REQUIRED_VIEWS, box=box)
+            return render_template("add.html", views=VIEWS, required=REQUIRED_VIEWS, box=box, wish=wish, offer=offer)
 
         clear_old_pending()
-        is_set = request.form.get("is_set") == "1" and box is None
+        is_set = request.form.get("is_set") == "1" and box is None and wish is None
         uploads = uploads_from_request()
         required = SET_REQUIRED_VIEWS if is_set else REQUIRED_VIEWS
         missing = [v for v in required if v not in uploads]
         if missing:
             flash(f"Please add a photo of the {' and '.join(missing)}.")
-            return render_template("add.html", views=VIEWS, required=REQUIRED_VIEWS, box=box), 400
+            return render_template("add.html", views=VIEWS, required=REQUIRED_VIEWS, box=box, wish=wish,
+                                   offer=offer), 400
 
         # Keep the originals and a small preview until the book is saved.
         token = secrets.token_hex(8)
@@ -514,6 +525,9 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
                 notes.append(f"ISBN {code} read from the barcode.")
             elif "barcode" in uploads:
                 notes.append("Could not read the barcode photo. Type the ISBN below if there is one.")
+        if not code and wish and wish["exact"] and wish["isbn13"]:
+            code, book["isbn_method"] = wish["isbn13"], "typed"
+            notes.append(f"ISBN {code} taken from your wishlist. Please check it is the one on the book.")
 
         if code:
             book["isbn13"] = code
@@ -526,6 +540,18 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
             else:
                 notes.append("No details found for this ISBN. Please fill in the form.")
             notes += [f"Lookup problem: {e}" for e in result.errors]
+
+        if wish:
+            ours = wishlist.book_values(wish, book, code, offer)
+            sources = {n: r for n, r in sources.items() if n not in ours}      # typed by me, not looked up
+            book.update(ours, wish=wish["wish_code"])
+            notes.insert(0, f"“{wish['title']}” comes off the wishlist when you save.")
+            if wish["exact"] and wish["isbn13"] and code != wish["isbn13"]:
+                notes.insert(1, f"This is not the ISBN on your wishlist ({wish['isbn13']}), and you wanted that "
+                                "edition only. Please check it is the right one.")
+            for text, what in ((wish["recognise"], "How to recognise it"), (wish["notes"], "Your wishlist notes")):
+                if text:
+                    notes.append(f"{what}: {text} (Not kept with the book, unless you copy it into a field below.)")
 
         pending = [v for v in VIEWS if v in uploads]
         if is_set:
@@ -581,7 +607,10 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
                   "Please choose below.")
             return review_again(), 400
         shutil.rmtree(folder, ignore_errors=True)
-        flash(f"Saved as {code}.")
+        wish = wishlist.load_wish(conn(), request.form.get("wish", ""))
+        if wish:
+            wishlist.delete_wish(conn(), paths, wish["wish_code"])
+        flash(f"Saved as {code}, and taken off the wishlist." if wish else f"Saved as {code}.")
         if kept:
             flash(f"This edition's saved details were kept where yours were different: "
                   f"{', '.join(label(n).lower() for n in kept)}. To change them, press Edit.")
@@ -1049,6 +1078,200 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         flash(f"Deleted {n} book{'s' if n != 1 else ''} for good." if n else "Nothing to delete.")
         return redirect(url_for("recycle_bin"))
 
+    # ------------------------------------------------------------ wishlist
+
+    def text_of(form, name: str) -> str | None:
+        return form.get(name, "").strip() or None
+
+    def price_of(form, name: str) -> float | None:
+        text = text_of(form, name)
+        if text is None:
+            return None
+        try:
+            price = float(text.lstrip("£€$ ").replace(",", "."))
+            if 0 <= price < 1e9:                 # also refuses 'nan' and 'inf'
+                return price
+        except ValueError:
+            pass
+        flash(f"'{text}' is not a price, so it was not saved.")
+        return None
+
+    def date_of(form, name: str) -> str | None:
+        text = text_of(form, name)
+        try:
+            return date.fromisoformat(text).isoformat() if text else None
+        except ValueError:
+            flash(f"'{text}' is not a date, so it was not saved.")
+            return None
+
+    def one_of(form, name: str, allowed, default=None):
+        return form.get(name) if form.get(name) in allowed else default
+
+    def form_to_wish(form) -> wishlist.WishInput:
+        data = {n: text_of(form, n) for n in wishlist.WISH_FIELDS}
+        for name in wishlist.PEOPLE:
+            data[name] = [line.strip() for line in form.get(name, "").splitlines() if line.strip()]
+        year = data["publication_year"] or ""
+        data.update(title=data["title"] or "", exact=form.get("exact") == "1",
+                    isbn13=clean_isbn(data["isbn13"] or ""),
+                    publication_year=int(year) if year.isdecimal() and len(year) < 5 else None,
+                    format=one_of(form, "format", FORMATS),
+                    status=one_of(form, "status", wishlist.STATUSES, "wanted"),
+                    priority=one_of(form, "priority", wishlist.PRIORITIES, "normal"),
+                    max_price=price_of(form, "max_price"), currency=data["currency"] or "GBP")
+        return wishlist.WishInput(**data)
+
+    def find_wish(code: str) -> dict:
+        return wishlist.load_wish(conn(), code) or abort(404)
+
+    def render_wish_form(wish: dict, editing: str | None = None, notes=()):
+        return render_template("wish_form.html", wish=wish, editing=editing, notes=notes, formats=FORMATS,
+                               priorities=wishlist.PRIORITIES, statuses=wishlist.STATUSES, hints=suggestions())
+
+    @app.get("/wishlist")
+    def wishlist_page():
+        q = request.args.get("q", "").strip() or None
+        shop_id = request.args.get("shop", type=int) if g.can_edit else None
+        return render_template("wishlist.html", q=q,
+                               shop=wishlist.get_shop(conn(), shop_id) if shop_id is not None else None,
+                               wishes=wishlist.list_wishes(conn(), q, shop_id, visitor=not g.can_edit),
+                               total=conn().execute("SELECT count(*) FROM wish").fetchone()[0])
+
+    @app.get("/wishlist/<code>")
+    def wish_page(code):
+        wish = find_wish(code)
+        if not g.can_edit:
+            return render_template("wish.html", wish=wishlist.public(wish))
+        return render_template("wish.html", wish=wish, conditions=CONDITIONS, hints=suggestions(),
+                               today=date.today().isoformat(), offer={})
+
+    def isbn_notes(isbn13: str | None, but: str | None = None) -> list[str]:
+        """Whether a wished-for ISBN is already in the library or on the wishlist."""
+        notes = []
+        for e in catalogue.editions_with_isbn(conn(), isbn13):
+            if e["copies"]:
+                notes.append(f"You already have a book with this ISBN: {e['title']} ({', '.join(e['copies'])}).")
+        for w in wishlist.with_isbn(conn(), isbn13, but):
+            notes.append(f"This ISBN is already on your wishlist: {w['title']} ({w['wish_code']}).")
+        return notes
+
+    @app.route("/wishlist/add", methods=["GET", "POST"])
+    def wish_add():
+        """The empty form; the form filled in from an ISBN ("Look up"); or saving it."""
+        if request.method == "GET":
+            return render_wish_form({"exact": True})
+        if "find" in request.form:
+            typed, notes = request.form.get("find_isbn", "").strip(), []
+            code = clean_isbn(typed)
+            if not code:
+                notes.append(f"'{typed}' is not a valid ISBN." if typed else "Type the ISBN to look up.")
+                return render_wish_form({"exact": True}, notes=notes), 400
+            result = lookup(conn(), code, client=app.config["LOOKUP_CLIENT"],
+                            nls_isbn=app.config["NLS"].by_isbn, porbase_isbn=app.config["PORBASE"].by_isbn)
+            notes.append(f"Filled in from {source_names(result.found_in)}. Please check." if result.found_in
+                         else "No details found for this ISBN. Please fill in the form.")
+            found = {n: v for n, v in result.values.items() if n in wishlist.WISH_FIELDS}
+            return render_wish_form({**found, "isbn13": code, "exact": True}, notes=notes + isbn_notes(code))
+        return save_the_wish(None)
+
+    def save_the_wish(code: str | None):
+        wish = form_to_wish(request.form)
+        warn_bad_isbn(wish)
+        cover = uploads_from_request(("cover",)).get("cover")
+        try:
+            new = wishlist.save_wish(conn(), paths, wish, cover.data if cover else None, code)
+        except ValueError as e:                  # no title, or not a picture
+            flash(f"Not saved. {e}")
+            return render_wish_form({**vars(wish), "photo": find_wish(code)["photo"] if code else None}, code), 400
+        flash("Changes saved." if code else "Added to the wishlist. Now you can say where to get it.")
+        if not code:
+            for note in isbn_notes(wish.isbn13, new):
+                flash(note)
+        return redirect(url_for("wish_page", code=new))
+
+    @app.route("/wishlist/<code>/edit", methods=["GET", "POST"])
+    def wish_edit(code):
+        wish = find_wish(code)
+        return render_wish_form(wish, code) if request.method == "GET" else save_the_wish(code)
+
+    @app.post("/wishlist/<code>/delete")
+    def wish_delete(code):
+        find_wish(code)
+        flash(f"Took “{wishlist.delete_wish(conn(), paths, code)}” off the wishlist.")
+        return redirect(url_for("wishlist_page"))
+
+    @app.post("/wishlist/<code>/offer")
+    def offer_add(code):
+        find_wish(code)
+        return save_the_offer(code, None)
+
+    def save_the_offer(code: str, offer_id: int | None):
+        form = request.form
+        online = form.get("online") == "1"
+        offer = wishlist.OfferInput(
+            **{n: text_of(form, n) for n in ("shop", "address", "hold_name", "note")},
+            url=text_of(form, "url") if online else None, price=price_of(form, "price"),
+            currency=text_of(form, "currency") or "GBP", seen_on=date_of(form, "seen_on"),
+            condition=one_of(form, "condition", CONDITIONS), on_hold=form.get("on_hold") == "on",
+            hold_until=date_of(form, "hold_until"))
+        photo = uploads_from_request(("copy",)).get("copy")
+        try:
+            if online and not offer.url:
+                raise ValueError("Paste the link to the book's own page in the shop.")
+            wishlist.save_offer(conn(), paths, code, offer, photo.data if photo else None, offer_id)
+        except ValueError as e:
+            flash(f"Not saved. {e}")
+            return render_template("offer.html", wish=find_wish(code), offer={**vars(offer), "offer_id": offer_id},
+                                   online=online, conditions=CONDITIONS, hints=suggestions(),
+                                   today=date.today().isoformat()), 400
+        flash("Changes saved." if offer_id else "Added.")
+        return redirect(url_for("wish_page", code=code))
+
+    @app.route("/wishlist/<code>/offer/<int:offer_id>", methods=["GET", "POST"])
+    def offer_edit(code, offer_id):
+        wish = find_wish(code)
+        offer = next((o for o in wish["offers"] if o["offer_id"] == offer_id), None) or abort(404)
+        if request.method == "POST":
+            return save_the_offer(code, offer_id)
+        return render_template("offer.html", wish=wish, offer=offer, online=bool(offer["url"]),
+                               conditions=CONDITIONS, hints=suggestions(), today=date.today().isoformat())
+
+    @app.post("/wishlist/<code>/offer/<int:offer_id>/delete")
+    def offer_delete(code, offer_id):
+        try:
+            wishlist.delete_offer(conn(), paths, code, offer_id)
+        except KeyError:
+            abort(404)
+        flash("Removed.")
+        return redirect(url_for("wish_page", code=code))
+
+    @app.get("/shops")
+    def shops_page():
+        return render_template("shops.html", shops=wishlist.list_shops(conn()))
+
+    @app.route("/shops/<int:shop_id>/edit", methods=["GET", "POST"])
+    def shop_edit(shop_id):
+        shop = wishlist.get_shop(conn(), shop_id) or abort(404)
+        if request.method == "GET":
+            return render_template("shop_edit.html", shop=shop)
+        new = {n: text_of(request.form, n) for n in ("name", "address", "notes")}
+        try:
+            wishlist.update_shop(conn(), shop_id, **new)
+        except ValueError as e:
+            flash(f"Not saved. {e}")
+            return render_template("shop_edit.html", shop={**shop, **new}), 400
+        flash("Changes saved.")
+        return redirect(url_for("shops_page"))
+
+    @app.post("/shops/<int:shop_id>/delete")
+    def shop_delete(shop_id):
+        try:
+            wishlist.delete_shop(conn(), shop_id)
+            flash("Shop deleted.")
+        except ValueError as e:
+            flash(str(e))
+        return redirect(url_for("shops_page"))
+
     # ------------------------------------------------------------ portable mode
 
     if portable is not None:
@@ -1064,7 +1287,8 @@ LOGIN_COOKIE = "shelfmark_login"
 # The pages for browsing. Everything else needs the login, when there is one: a page added
 # later is protected until it is listed here. Only reading them is open (GET), never a form.
 OPEN_PAGES = {"library", "book_page", "series_index", "authors_index", "person_page", "person_find",
-              "sets_index", "set_page", "image", "export_page", "export_download", "static"}
+              "sets_index", "set_page", "image", "export_page", "export_download", "static",
+              "wishlist_page", "wish_page"}      # these two show visitors only wishlist.public
 
 
 def install_login(app: Flask, paths, needed: bool) -> None:
