@@ -42,7 +42,7 @@ CONDITIONS = ["fine", "very_good", "good", "fair", "poor"]
 FORMATS = ["paperback", "trade_paperback", "mass_market", "hardback", "other"]
 STATUSES = ["owned", "lent", "gone"]
 SHOW_LABELS = {"unread": "Unread", "read": "Read", "lent": "On loan", "gone": "Gone", "owned": "At home",
-               "collectible": "Collectibles"}
+               "collectible": "Collectibles", "duplicates": "Duplicates"}
 LIST_FIELDS = ("authors", "translators", "illustrators")
 INT_FIELDS = ("first_published_year", "publication_year", "pages", "set_position")
 LABELS = {"about": "About this edition", "isbn13": "ISBN", "very_good": "Very good", "mass_market": "Mass-market paperback",
@@ -810,6 +810,7 @@ def create_app(data_dir: str | Path | None = None, lookup_client=None, nls=None,
         return render_template("book.html", book=book, views=VIEWS, nav=book_neighbours(code), keep_days=trash.KEEP_DAYS,
                                wiki_text=works.wikipedia(conn(), code),
                                synopsis_language=catalogue.language_name(book["language"]),
+                               duplicates=catalogue.other_copies(conn(), code),
                                read_differs=[b for b in catalogue.same_book(conn(), code)
                                              if bool(b["read"]) != book["read"]],
                                wiki_on=app.config["WIKI_CLIENT"] is not None)

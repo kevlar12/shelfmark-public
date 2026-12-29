@@ -25,6 +25,7 @@ Everything goes into one SQLite file, with the photos next to it.
 - **Synopsis and edition notes kept apart.** One synopsis per work and language;
   "About this edition" for what makes an edition distinct.
 - **Series, box sets, places and shelves, loans, read and collectible flags.**
+- **Duplicates.** One list of the books you own more than once.
 - **Batch tools.** Edit many books at once, look them up again, find them on Wikipedia, export to CSV or JSON.
 
 ## Core ideas

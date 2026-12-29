@@ -53,6 +53,10 @@ where in it. ShelfMark remembers what you typed before, so the next book is quic
 - **Search** by title, author, series or ISBN.
 - The first menu shows **All books**, or only those read, not read, lent,
   marked as collectibles, and so on.
+- **Duplicates**, in the same menu, lists the books you have more than once, side by side. Different
+  editions of a book are not duplicates. If two different editions are listed, edit one and fill in
+  what sets it apart, such as the year or publisher. Books marked as *Gone* don't count.
+  A book's own page also says when there is another copy, with a link to it.
 - The second menu sorts by **Newest**, **Title** or **Author**. Titles sort without
   "The", "A", "O", "Os" and so on: *The Hound of the Baskervilles* is under H.
 - On a book's page, press an author, series, place or shelf to see all the books that share it.

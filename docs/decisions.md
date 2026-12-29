@@ -475,3 +475,17 @@ belong to one edition only, so adding a second one overwrote the first one's det
 - A short script picks the colours before the page is drawn, so a dark page never flashes white.
   Without JavaScript, pages are light.
 - The QR code for phones stays dark on white, or some cameras can't read it.
+
+## D46 A list of duplicates, with no merge
+
+"Duplicates" in the library's "Show" menu lists every book I have more than once, side by side.
+- There is nothing to merge: two copies are two objects, each with its own record. To part with one,
+  delete it or mark it as gone. Books that are gone don't count as duplicates.
+- Copies of one edition are duplicates. So are copies in separate editions that look the same, because
+  a book without an ISBN always gets an edition of its own.
+- Separate editions look the same if title and authors match and no other detail disagrees. A blank
+  doesn't disagree: it is usually something I didn't type. Case, accents and punctuation don't count.
+- With the same ISBN on both, a blank does count. Those are apart only because I said they are
+  different editions (D43), and a missing series number can be the only sign of it.
+- A book's page names its other copies, with links, by the same rules as the list.
+- It is worked out each time a page is opened, so nothing is stored and nothing can go stale.

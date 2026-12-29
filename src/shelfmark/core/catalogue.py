@@ -9,6 +9,7 @@ Box sets (a slipcase holding several books) have their own record; see the end o
 
 from __future__ import annotations
 
+import re
 import shutil
 import sqlite3
 from dataclasses import dataclass, field, fields, replace
@@ -664,7 +665,7 @@ _LOCATION = ("CASE WHEN c.set_id IS NOT NULL AND EXISTS (SELECT 1 FROM box_set b
              "AND (b.location IS NOT NULL OR b.place IS NOT NULL)) "
              "THEN (SELECT b.{col} FROM box_set b WHERE b.set_id = c.set_id) ELSE c.{col} END")
 _SHELF, _PLACE = _LOCATION.format(col="location"), _LOCATION.format(col="place")
-# The library's filters, in the order they are shown; `show` is one of SHOW.
+# The library's filters, in the order they are shown; `show` is one of SHOW or 'duplicates'.
 LIST_FILTERS = ("q", "author", "series", "place", "location", "show")
 SHOW = {"unread": "c.read = 0", "read": "c.read = 1", "lent": "c.status = 'lent'",
         "gone": "c.status = 'gone'", "owned": "c.status = 'owned'", "collectible": "c.collectible = 1"}
@@ -679,6 +680,65 @@ SORTS = {
 }
 
 
+def _plain(value):
+    """A detail ready to compare: case, accents, punctuation and the order of names don't count."""
+    if isinstance(value, list):
+        return frozenset(filter(None, map(_plain, value)))
+    text = db.fold(value)
+    return " ".join(re.findall(r"\w+", text)) or text.strip()
+
+
+def _same_edition(a: dict, b: dict) -> bool:
+    """Whether two editions, compared by their _plain details, look like one entered twice.
+
+    With one ISBN on both, someone has said they are different editions, so every detail must
+    match, blanks included. Otherwise a blank is only something not typed, and just the title and
+    authors must match, with nothing else disagreeing."""
+    if a["title"] != b["title"] or a["authors"] != b["authors"]:
+        return False
+    if a["isbn13"] and a["isbn13"] == b["isbn13"]:
+        return all(a[n] == b[n] for n in TELLS_APART)
+    return all(a[n] == b[n] or not a[n] or not b[n] for n in ("isbn13", *TELLS_APART))
+
+
+def duplicates(conn: sqlite3.Connection) -> dict[str, int]:
+    """The copies I have more than once: {copy code: number of its group}.
+
+    Copies of one edition, and copies whose editions look the same (_same_edition): without an
+    ISBN, every book added gets an edition of its own. Books that are gone don't count."""
+    copies: dict[int, list[str]] = {}
+    titles: dict[str, list[int]] = {}
+    for code, edition_id, title in conn.execute(
+            "SELECT c.copy_code, c.edition_id, e.title FROM copy c JOIN edition e USING (edition_id) "
+            "WHERE c.status <> 'gone' ORDER BY c.copy_id"):
+        if edition_id not in copies:
+            titles.setdefault(_plain(title), []).append(edition_id)
+        copies.setdefault(edition_id, []).append(code)
+    group = {edition_id: edition_id for edition_id in copies}
+    for editions in titles.values():
+        if len(editions) < 2:
+            continue
+        details = {e: {n: _plain(v) for n, v in _edition_details(conn, e).items()} for e in editions}
+        for i, a in enumerate(editions):
+            for b in editions[i + 1:]:
+                if group[a] != group[b] and _same_edition(details[a], details[b]):
+                    old, new = group[b], group[a]
+                    group.update({e: new for e in editions if group[e] == old})
+    together: dict[int, list[str]] = {}
+    for edition_id, codes in copies.items():
+        together.setdefault(group[edition_id], []).extend(codes)
+    return {code: g for g, codes in together.items() if len(codes) > 1 for code in codes}
+
+
+def other_copies(conn: sqlite3.Connection, copy_code: str) -> list[dict]:
+    """The duplicates of one copy, oldest first, as list_books gives them."""
+    group = duplicates(conn)
+    if copy_code not in group:
+        return []
+    return sorted((b for b in list_books(conn) if b["copy_code"] != copy_code
+                   and group.get(b["copy_code"]) == group[copy_code]), key=lambda b: b["copy_code"])
+
+
 def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | None = None,
                series: str | None = None, location: str | None = None,
                sort: str = "recent", place: str | None = None, show: str | None = None) -> list[dict]:
@@ -688,6 +748,7 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
                (case and accents ignored; every word must match somewhere)
     author, series, location – exact names, from the links on book pages
     sort     – 'recent', 'title' or 'author'; a series filter sorts by series number
+    show     – one of SHOW, or 'duplicates', which keeps the copies of a book side by side
     """
     where, params = [], []
     for word in (q or "").split():
@@ -738,7 +799,15 @@ def list_books(conn: sqlite3.Connection, q: str | None = None, author: str | Non
         "FROM copy c JOIN edition e USING (edition_id) "
         + (f"WHERE {' AND '.join(where)} " if where else "")
         + f"ORDER BY {order}", params).fetchall()
-    return [dict(r) for r in rows]
+    books = [dict(r) for r in rows]
+    if show == "duplicates":
+        group = duplicates(conn)
+        books = [b for b in books if b["copy_code"] in group]
+        first: dict[int, int] = {}               # where each group's first book is in the list
+        for i, b in enumerate(books):
+            first.setdefault(group[b["copy_code"]], i)
+        books.sort(key=lambda b: first[group[b["copy_code"]]])
+    return books
 
 
 def matches(query: str | None, *texts) -> bool:
