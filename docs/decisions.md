@@ -465,3 +465,13 @@ belong to one edition only, so adding a second one overwrote the first one's det
 - Most covers are copied from a shop's page, so the picture boxes also take a pasted or dragged one.
   ShelfMark never fetches a picture from an address itself: shops block that, and it would let a
   pasted link make the server open other addresses on the network.
+
+## D45 Light and dark
+
+- Every colour has a name at the top of base.html, once for light and once for dark. A new page or style
+  uses those names, never a colour of its own. Only the photo viewer (always dark) is apart.
+- Auto by default: it follows the device. The choice is kept in the browser, not on the server, as it
+  belongs to the device, and visitors can have their own.
+- A short script picks the colours before the page is drawn, so a dark page never flashes white.
+  Without JavaScript, pages are light.
+- The QR code for phones stays dark on white, or some cameras can't read it.

@@ -16,6 +16,9 @@ At the top of every page:
   this device. Without signing in you can look at everything and export it, but not change it.
   **Sign out** is at the bottom of every page.
 
+**Light or dark.** The button at the top of every page, beside **+ Add book**, switches between
+*Auto*, *Light* and *Dark*. Auto follows your phone or computer. Each device remembers its own choice.
+
 ## Adding a book
 
 1. Press **+ Add book**.

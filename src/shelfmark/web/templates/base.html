@@ -4,33 +4,69 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}ShelfMark{% endblock %}</title>
+  <script>
+    // Light or dark, before anything is drawn. "auto" follows the device; the choice is kept in this browser.
+    (function () {
+      var device = window.matchMedia('(prefers-color-scheme: dark)');
+      window.theme = {
+        get: function () {
+          try { var t = localStorage.getItem('shelfmark-theme'); } catch (e) {}       // storage can be blocked
+          return t === 'light' || t === 'dark' ? t : 'auto';
+        },
+        set: function (t) { try { localStorage.setItem('shelfmark-theme', t); } catch (e) {} theme.show(t); },
+        show: function (t) {
+          document.documentElement.dataset.theme = t === 'auto' ? (device.matches ? 'dark' : 'light') : t;
+          var button = document.getElementById('theme');
+          if (button) { button.hidden = false; button.dataset.now = t; button.textContent = {auto: 'Auto', light: 'Light', dark: 'Dark'}[t]; }
+        }
+      };
+      var again = function () { theme.show(theme.get()); };
+      again();
+      if (device.addEventListener) device.addEventListener('change', again);
+      window.addEventListener('storage', again);                  // changed in another tab
+      window.addEventListener('pageshow', again);                 // came back with the Back button
+    })();
+  </script>
   <style>
-    :root { --ink: #222; --muted: #777; --line: #ddd; --accent: #2b5d8c; --bg: #fafaf7; }
+    /* Every colour is named here, once for each mode. The script above sets data-theme. */
+    :root { color-scheme: light; --ink: #222; --muted: #777; --line: #ddd; --accent: #2b5d8c; --bg: #fafaf7;
+      --panel: #fff; --tint: #eef4fa; --soft: #e4e4e0; --faint: #f0f0ec; --veil: rgba(255,255,255,.9);
+      --button: #2b5d8c; --danger: #a33; --warn: #8a5a00; --late: #a33; --tag: #f3e3c3; --tag-ink: #7a5310; }
+    :root[data-theme=dark] { color-scheme: dark; --ink: #e6e4df; --muted: #a3a19b; --line: #3c3e42; --accent: #8dbbe8; --bg: #17181a;
+      --panel: #212326; --tint: #22303f; --soft: #3a3c40; --faint: #2c2e32; --veil: rgba(33,35,38,.9);
+      --button: #2f6aa3; --danger: #b03a3a; --warn: #e0ae55; --late: #f08a8a; --tag: #4a3a1c; --tag-ink: #f0d090; }
     * { box-sizing: border-box; }
     body { font: 16px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
-    header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid var(--line); background: #fff; }
+    header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); }
     header a { color: var(--ink); text-decoration: none; font-weight: 600; }
-    header a.add-book { margin-left: auto; flex: 0 0 auto; display: inline-block; white-space: nowrap;
-      font-size: 1rem; line-height: 1.3; background: var(--accent); color: #fff; padding: .4rem .8rem; border-radius: 6px; }
+    header .right { margin-left: auto; flex: 0 0 auto; display: flex; gap: .6rem; align-items: center; }
+    header #theme { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: .35rem .7rem; line-height: 1.3; white-space: nowrap; }
+    /* a disc: half filled for auto, empty for light, full for dark */
+    #theme::before { content: ""; display: inline-block; width: .8em; height: .8em; margin-right: .45em; vertical-align: -.06em;
+      border: 2px solid currentColor; border-radius: 50%; }
+    #theme[data-now=auto]::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+    #theme[data-now=dark]::before { background: currentColor; }
+    header a.add-book { display: inline-block; white-space: nowrap;
+      font-size: 1rem; line-height: 1.3; background: var(--button); color: #fff; padding: .4rem .8rem; border-radius: 6px; }
     main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
     h1 { font-size: 1.4rem; margin: .2rem 0 1rem; }
     h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; color: var(--accent); }
-    .flash, .note { background: #eef4fa; border-left: 4px solid var(--accent); padding: .5rem .75rem; margin: .5rem 0; }
+    .flash, .note { background: var(--tint); border-left: 4px solid var(--accent); padding: .5rem .75rem; margin: .5rem 0; }
     label { display: block; font-size: .85rem; color: var(--muted); margin-top: .6rem; }
-    input, select, textarea { width: 100%; font: inherit; padding: .45rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+    input, select, textarea { width: 100%; font: inherit; padding: .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
     input[type=checkbox] { width: auto; }
     textarea { min-height: 3.2rem; }
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0 1rem; }
-    button, .button { font: inherit; padding: .6rem 1.2rem; border: 0; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; text-decoration: none; display: inline-block; }
-    .button.secondary, button.secondary { background: #e4e4e0; color: var(--ink); }
-    button.danger { background: #a33; }
+    button, .button { font: inherit; padding: .6rem 1.2rem; border: 0; border-radius: 6px; background: var(--button); color: #fff; cursor: pointer; text-decoration: none; display: inline-block; }
+    .button.secondary, button.secondary { background: var(--soft); color: var(--ink); }
+    button.danger { background: var(--danger); }
     button:disabled { opacity: .45; cursor: default; }
     .actions { display: flex; gap: .6rem; margin-top: 1.5rem; flex-wrap: wrap; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1rem; }
     .card { text-decoration: none; color: var(--ink); }
     .cardwrap { position: relative; }
     .cardwrap .tick { display: none; position: absolute; top: .35rem; left: .35rem; z-index: 1;
-                      background: rgba(255,255,255,.9); border-radius: 4px; padding: .15rem .3rem; }
+                      background: var(--veil); border-radius: 4px; padding: .15rem .3rem; }
     .cardwrap .tick input { width: 1.3rem; height: 1.3rem; margin: 0; }
     .selecting .cardwrap .tick { display: block; }
     .selecting .cardwrap.ticked img, .selecting .cardwrap.ticked .noimg { outline: 3px solid var(--accent); }
@@ -45,15 +81,15 @@
     .offers li { display: flex; gap: .8rem; align-items: flex-start; flex-wrap: wrap; padding: .7rem 0; border-bottom: 1px solid var(--line); }
     .offers .grow { flex: 1 1 14rem; overflow-wrap: anywhere; }
     .offers img { width: 4rem; border-radius: 3px; }
-    .hold { color: #8a5a00; font-weight: 600; }
-    .hold.over { color: #a33; }
-    details.new-offer { margin: .6rem 0; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+    .hold { color: var(--warn); font-weight: 600; }
+    .hold.over { color: var(--late); }
+    details.new-offer { margin: .6rem 0; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
     details.new-offer summary { cursor: pointer; font-weight: 600; }
-    .pastebox { margin-top: .5rem; padding: .8rem; min-height: 3rem; border: 2px dashed var(--line); border-radius: 6px; background: #fff; text-align: center; cursor: pointer; caret-color: transparent; }
+    .pastebox { margin-top: .5rem; padding: .8rem; min-height: 3rem; border: 2px dashed var(--line); border-radius: 6px; background: var(--panel); text-align: center; cursor: pointer; caret-color: transparent; }
     .pastebox::before { content: attr(data-hint); color: var(--muted); font-size: .85rem; }
-    .pastebox:focus, .pastebox.over { outline: none; border-color: var(--accent); background: #eef4fa; }
+    .pastebox:focus, .pastebox.over { outline: none; border-color: var(--accent); background: var(--tint); }
     .pastebox img { display: block; height: 9rem; margin: .5rem auto 0; border-radius: 4px; }
-    .same-isbn { border: 2px solid var(--accent); border-radius: 8px; background: #fff; padding: .4rem 1rem .6rem; margin: 1rem 0; }
+    .same-isbn { border: 2px solid var(--accent); border-radius: 8px; background: var(--panel); padding: .4rem 1rem .6rem; margin: 1rem 0; }
     .same-isbn legend { float: left; width: 100%; font-weight: 600; padding: .3rem 0 0; }
     .same-isbn legend + label { clear: both; }
     .same-isbn label.check { color: var(--ink); font-size: 1rem; align-items: flex-start; }
@@ -63,11 +99,11 @@
     .members li { display: flex; gap: .6rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); }
     .members li .grow { flex: 1; }
     .members input.pos { width: 3.5rem; }
-    .members img { width: 2.4rem; aspect-ratio: 2/3; object-fit: cover; border-radius: 3px; background: #e4e4e0; }
+    .members img { width: 2.4rem; aspect-ratio: 2/3; object-fit: cover; border-radius: 3px; background: var(--soft); }
     .findwork { margin: .4rem 0 .2rem; }
     .tabs { display: flex; gap: .3rem; margin: .5rem 0 .2rem; }
     .tabs .tab { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: .2rem .7rem; font-size: .85rem; }
-    .tabs .tab.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .tabs .tab.on { background: var(--button); color: #fff; border-color: var(--accent); }
     .bio-text p:first-child { line-height: 1.55; }
     form.inline { display: inline; }
     .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0 1rem; }
@@ -77,11 +113,11 @@
     .refill { border-top: 1px solid var(--line); margin-top: 1rem; }
     .refill label.check { align-items: flex-start; margin: 0; }
     .refill label.check input { margin-top: .2rem; }
-    .tag { font-size: .75rem; background: #f3e3c3; color: #7a5310; border-radius: 3px; padding: .05rem .35rem; margin-left: .3rem; }
+    .tag { font-size: .75rem; background: var(--tag); color: var(--tag-ink); border-radius: 3px; padding: .05rem .35rem; margin-left: .3rem; }
     .findwork .members strong { font-weight: 600; }
     button.small, .button.small { padding: .25rem .6rem; font-size: .85rem; }
-    .members .noimg { width: 2.4rem; aspect-ratio: 2/3; background: #e4e4e0; border-radius: 3px; display: inline-block; }
-    .card img, .card .noimg { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 4px; background: #e4e4e0; display: block; }
+    .members .noimg { width: 2.4rem; aspect-ratio: 2/3; background: var(--soft); border-radius: 3px; display: inline-block; }
+    .card img, .card .noimg { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 4px; background: var(--soft); display: block; }
     .card .t { font-weight: 600; font-size: .9rem; margin-top: .3rem; }
     .card .a, .muted { color: var(--muted); font-size: .85rem; }
     .photos { display: flex; gap: .6rem; flex-wrap: wrap; }
@@ -93,8 +129,8 @@
     .slot { margin-top: .9rem; }
     .slot .label { font-size: .85rem; color: var(--muted); }
     .pick { display: flex; gap: .5rem; margin-top: .3rem; }
-    .pick label { margin: 0; flex: 1; text-align: center; padding: .55rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); cursor: pointer; }
-    .pick label.chosen { border-color: var(--accent); background: #eef4fa; }
+    .pick label { margin: 0; flex: 1; text-align: center; padding: .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
+    .pick label.chosen { border-color: var(--accent); background: var(--tint); }
     .pick input { display: none; }
     header nav { display: flex; flex-wrap: wrap; gap: .9rem; }
     @media (max-width: 480px) {
@@ -106,20 +142,20 @@
     .search { display: flex; gap: .5rem; margin-bottom: .6rem; }
     .search input { flex: 1; }
     .search select { width: auto; }
-    .filter { display: inline-block; background: #eef4fa; border-radius: 999px; padding: .2rem .7rem; margin: 0 .3rem .6rem 0; font-size: .9rem; }
+    .filter { display: inline-block; background: var(--tint); border-radius: 999px; padding: .2rem .7rem; margin: 0 .3rem .6rem 0; font-size: .9rem; }
     .filter a { text-decoration: none; margin-left: .3rem; color: var(--muted); }
     .index { list-style: none; padding: 0; margin: 0; }
     .index li { display: flex; justify-content: space-between; padding: .55rem 0; border-bottom: 1px solid var(--line); }
     .index a { color: var(--ink); text-decoration: none; }
     a.plain { color: inherit; }
     .suggest-wrap { position: relative; }
-    .suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 10; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.12); max-height: 15rem; overflow-y: auto; }
-    .suggest div { padding: .55rem .6rem; cursor: pointer; border-bottom: 1px solid #f0f0ec; }
+    .suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 10; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.12); max-height: 15rem; overflow-y: auto; }
+    .suggest div { padding: .55rem .6rem; cursor: pointer; border-bottom: 1px solid var(--faint); }
     .suggest div:last-child { border-bottom: 0; }
-    .suggest div:hover, .suggest div.active { background: #eef4fa; }
+    .suggest div:hover, .suggest div.active { background: var(--tint); }
     .prose { white-space: pre-line; }
-    .card .lent { color: #8a5a00; }
-    details.wiki { margin: .8rem 0 1rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+    .card .lent { color: var(--warn); }
+    details.wiki { margin: .8rem 0 1rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
     details.wiki summary { cursor: pointer; }
     .wiki-tools { margin: .4rem 0 .8rem; line-height: 1.7; }
     details.write-synopsis { margin: .2rem 0 .8rem; }
@@ -129,8 +165,9 @@
     @media (hover: none) { .range-hint { display: none; } }
     form.same-book { margin-top: .45rem; display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; }
     form.same-book label.check { margin: 0; }
-    .portable-box { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: .8rem 1rem; margin: 1rem 0; }
+    .portable-box { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: .8rem 1rem; margin: 1rem 0; }
     .portable-box h2 { margin-top: 0; }
+    .qr { background: #fff; width: fit-content; }      /* phones need dark on white to read it */
     .qr svg { width: 15rem; height: 15rem; max-width: 100%; display: block; }
     details.sort-as { margin: .2rem 0 .4rem; }
     details.sort-as summary { cursor: pointer; }
@@ -151,7 +188,7 @@
     form.sign-in { max-width: 24rem; }
     details.forgot { margin-top: 2rem; }
     details.forgot summary { cursor: pointer; }
-    dialog.ask { border: 0; border-radius: 8px; padding: 1.1rem 1.2rem; width: min(26rem, calc(100vw - 2rem)); color: var(--ink); box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+    dialog.ask { border: 0; background: var(--panel); border-radius: 8px; padding: 1.1rem 1.2rem; width: min(26rem, calc(100vw - 2rem)); color: var(--ink); box-shadow: 0 8px 30px rgba(0,0,0,.3); }
     dialog.ask::backdrop { background: rgba(0,0,0,.45); }
     dialog.ask button[hidden] { display: none; }
     dialog.ask p { margin: .5rem 0 0; }
@@ -167,14 +204,23 @@
   <header>
     <a href="{{ url_for('library') }}">ShelfMark</a>
     {% if not locked %}<nav><a href="{{ url_for('series_index') }}">Series</a> <a href="{{ url_for('authors_index') }}">Authors</a> <a href="{{ url_for('sets_index') }}">Sets</a> <a href="{{ url_for('wishlist_page') }}">Wishlist</a>{% if portable_local %} <a href="{{ url_for('portable_start') }}">Start page</a>{% endif %}</nav>
-    {% if can_edit %}<a class="add-book" href="{{ url_for('add') }}" aria-label="Add book">+ Add<span class="wide"> book</span></a>
+    {% endif %}<span class="right">
+    <button type="button" id="theme" title="Colours: auto follows your device" hidden></button>
+    {% if not locked %}{% if can_edit %}<a class="add-book" href="{{ url_for('add') }}" aria-label="Add book">+ Add<span class="wide"> book</span></a>
     {% elif request.endpoint != "sign_in" %}<a class="add-book" href="{{ url_for('sign_in', next=request.full_path if request.method == 'GET' else none) }}">Sign in</a>{% endif %}{% endif %}
+    </span>
   </header>
   <main>
     {% for message in get_flashed_messages() %}<div class="flash">{{ message }}</div>{% endfor %}
     {% block content %}{% endblock %}
   </main>
   {% if signed_in %}<footer class="muted">Signed in as admin · <form method="post" action="{{ url_for('sign_out') }}" class="inline"><button class="linklike" type="submit">Sign out</button></form></footer>{% endif %}
+  <script>
+    theme.show(theme.get());
+    document.getElementById('theme').addEventListener('click', function () {
+      theme.set({auto: 'light', light: 'dark', dark: 'auto'}[this.dataset.now]);
+    });
+  </script>
   <dialog class="ask" id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
     <strong id="ask-title">ShelfMark</strong>
     <p id="ask-text"></p>
