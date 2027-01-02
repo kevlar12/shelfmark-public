@@ -6,14 +6,14 @@
 <h1>{{ "Online shop" if online else "Copy in a bookshop" }}<br><span class="muted">{{ wish.title }}</span></h1>
 <form method="post" enctype="multipart/form-data"
       action="{{ url_for('offer_edit', code=wish.wish_code, offer_id=offer.offer_id) if offer.offer_id else url_for('offer_add', code=wish.wish_code) }}">
-  {{ offer_fields(offer, online, conditions, today) }}
+  {{ offer_fields(offer, online, conditions, today, wish.is_set) }}
   {% if not online %}{{ photo_slot("copy", paste=True) }}{% if offer.photo %}<p class="muted">Choose a photo only to replace the one there is.</p>{% endif %}{% endif %}
   <div class="actions"><button type="submit">Save</button>
     <a class="button secondary" href="{{ url_for('wish_page', code=wish.wish_code) }}">Cancel</a></div>
 </form>
 {% if offer.offer_id %}
 <form method="post" action="{{ url_for('offer_delete', code=wish.wish_code, offer_id=offer.offer_id) }}" class="actions"
-      data-confirm="Remove this from “{{ wish.title }}”? The book stays on the wishlist." data-ok="Remove">
+      data-confirm="Remove this from “{{ wish.title }}”? The {{ "box set" if wish.is_set else "book" }} stays on the wishlist." data-ok="Remove">
   <button class="danger" type="submit">Remove</button></form>
 {% endif %}
 <script id="hints" type="application/json">{{ hints|tojson }}</script>

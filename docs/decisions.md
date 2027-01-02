@@ -202,9 +202,6 @@ Works (the Odyssey = Odisseia) could be linked the same way later.
 
 ## Open questions
 
-### Q3 – Labels
-Print a small label with the copy code for inside each book?
-
 ### Q6 – Raw JSON in the database or on disk
 Start in the database. Revisit if the file grows too large.
 
@@ -375,7 +372,7 @@ user guide's screenshots. It needs no internet and refuses a catalogue that alre
 - Pillow's built-in font has no accents (Camões came out with boxes), so the demo carries
   DejaVu Serif, cut down to Latin letters (58 KB), with its licence in FONT-LICENSE.txt.
 
-## D39 A recycle bin for books
+## D39 A recycle bin
 
 Deleting a book moves it to a recycle bin, where it can be restored for 30 days.
 - The copy's rows move to their own table (`trash`, as JSON) instead of getting a "deleted" flag.
@@ -387,7 +384,10 @@ Deleting a book moves it to a recycle bin, where it can be restored for 30 days.
 - Expired books are removed when ShelfMark starts and when the library is opened, so it needs no timer.
 - An ISBN belongs to one edition, also while its book is in the bin. Giving it to another book is
   refused, with a message saying where it is.
-- Box sets don't go to the bin: deleting one only undoes the grouping, and its books stay.
+- Box sets go to the bin too, in a table of their own (`trash_set`), as a set has no edition. Its books
+  stay in the library, with the set's place and shelf. The bin remembers which they were, so restoring the
+  set puts them back in their order, except one that is in another set by then. It works in any order
+  when a set and some of its books were all deleted.
 
 ## D40 Nightly cloud backup, encrypted, to Dropbox
 
@@ -461,7 +461,9 @@ belong to one edition only, so adding a second one overwrote the first one's det
 - "Got it" goes through the normal add form, so photos, lookup and the shared-ISBN question (D43) all
   apply. The wish is removed only once the book is saved. If the ISBN in hand is another one, the
   wish's edition details are left out, and the form says so.
-- Single books only for now. Box sets are to follow.
+- A box set is a wish with a tick and a list of the titles in it, not a table of its own: the links, holds,
+  shops and what visitors see are all the same. The titles are plain text, as the books aren't mine yet.
+  "Got it" opens the box set form. A box set has no shop or price field, so those and the titles go in its notes.
 - Most covers are copied from a shop's page, so the picture boxes also take a pasted or dragged one.
   ShelfMark never fetches a picture from an address itself: shops block that, and it would let a
   pasted link make the server open other addresses on the network.
@@ -499,3 +501,17 @@ belong to one edition only, so adding a second one overwrote the first one's det
   permanent, or the backup stick. It says why a stick isn't offered, and never formats one.
 - It uses udisksctl, which chooses the folder (/media or /run/media, depending on the system).
 - It unmounts at the end even if something failed, or if the drive was mounted already.
+
+## D48 A menu on phones
+
+The top bar had grown to four links and two buttons, which took two or three lines on a phone.
+- Up to 600 px wide, the name with three lines beside it (**☰ ShelfMark**) is a
+  button that opens the links. The library, which the name opens on wider screens, is the first of them. The colours button shrinks to its disc,
+  and **+ Add** stays: those two are wanted on any page.
+- It opens under the bar and pushes the page down, rather than sliding in from the side: four or five
+  links don't need more. On wider screens nothing changes.
+
+## D49 No labels
+
+A printed label with the copy code inside each book was an open question (Q3) from the start. Dropped:
+not needed.

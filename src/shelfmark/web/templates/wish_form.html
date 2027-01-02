@@ -1,22 +1,24 @@
 {% extends "base.html" %}
 {% from "_slot.html" import photo_slot %}
 {% block title %}{{ "Edit" if editing else "Add to wishlist" }} · ShelfMark{% endblock %}
-{% macro text(name, label, more="") %}<div><label for="{{ name }}">{{ label }}</label><input id="{{ name }}" name="{{ name }}" value="{{ wish[name] if wish[name] is not none and wish[name] is defined else '' }}" {{ more|safe }}></div>{% endmacro %}
+{% macro text(name, label, more="", cls="") %}<div{% if cls %} class="{{ cls }}"{% endif %}><label for="{{ name }}">{{ label }}</label><input id="{{ name }}" name="{{ name }}" value="{{ wish[name] if wish[name] is not none and wish[name] is defined else '' }}" {{ more|safe }}></div>{% endmacro %}
 {% block content %}
 <h1>{{ "Edit " ~ editing if editing else "Add to wishlist" }}</h1>
 {% for n in notes %}<div class="note">{{ n }}</div>{% endfor %}
 {% if not editing %}
 <form method="post" class="portable-box">
+  <input type="hidden" name="is_set" value="{{ 1 if wish.is_set else 0 }}" id="find-is-set">
   <strong>Have the ISBN?</strong> <span class="muted">Type it, and most of the form is filled in for you.</span>
   <input name="find_isbn" inputmode="numeric" autocomplete="off" aria-label="ISBN to look up">
   <p><button type="submit" name="find" value="1" class="secondary">Look up</button></p>
 </form>
 {% endif %}
 <form method="post" enctype="multipart/form-data">
-  <h2>Book</h2>
+  <h2>What it is</h2>
+  <label class="check"><input type="checkbox" name="is_set" id="is_set" value="1" {% if wish.is_set %}checked{% endif %}> This is a box set</label>
   <label for="title">Title *</label>
   <input id="title" name="title" value="{{ wish.title or '' }}" required>
-  <div class="findwork">
+  <div class="findwork book-only">
     <button type="button" class="secondary small" id="findwork">Find work by title</button>
     <span class="muted">Fills empty author and series fields from library records.</span>
     <div id="findwork-results"></div>
@@ -27,7 +29,9 @@
     <div><label for="{{ name }}">{{ name|label }} (one per line)</label><textarea id="{{ name }}" name="{{ name }}">{{ wish[name]|lines }}</textarea></div>
     {% endfor %}
   </div>
-  <div class="row">{{ text("story_series", "Story series (e.g. Malazan)", 'data-suggest="story_series" autocomplete="off"') }}{{ text("story_number", "Number") }}</div>
+  <div id="set-only"><label for="contents">Books in it (one per line, optional)</label>
+    <textarea id="contents" name="contents">{{ wish.contents|lines }}</textarea></div>
+  <div class="row book-only">{{ text("story_series", "Story series (e.g. Malazan)", 'data-suggest="story_series" autocomplete="off"') }}{{ text("story_number", "Number") }}</div>
 
   <h2>Which edition</h2>
   <label class="check"><input type="radio" name="exact" value="1" {% if wish.exact %}checked{% endif %}> This edition only</label>
@@ -36,12 +40,12 @@
     {{ text("isbn13", "ISBN", 'inputmode="numeric"') }}
     {{ text("publisher", "Publisher", 'data-suggest="publishers" autocomplete="off"') }}
     {{ text("publication_year", "Year", 'inputmode="numeric"') }}
-    <div><label for="format">Format</label><select id="format" name="format"><option value=""></option>
+    <div class="book-only"><label for="format">Format</label><select id="format" name="format"><option value=""></option>
       {% for f in formats %}<option value="{{ f }}" {% if wish.format == f %}selected{% endif %}>{{ f|label }}</option>{% endfor %}</select></div>
     {{ text("edition_statement", "Edition statement") }}
-    {{ text("printing", "Printing") }}
+    {{ text("printing", "Printing", cls="book-only") }}
   </div>
-  <div class="row">{{ text("publisher_series", "Publisher series (e.g. SF Masterworks)", 'data-suggest="publisher_series" autocomplete="off"') }}{{ text("publisher_number", "Number") }}</div>
+  <div class="row book-only">{{ text("publisher_series", "Publisher series (e.g. SF Masterworks)", 'data-suggest="publisher_series" autocomplete="off"') }}{{ text("publisher_number", "Number") }}</div>
   <label for="recognise">How to recognise it <span class="muted">(for example: yellow cover, black spine, no number)</span></label>
   <textarea id="recognise" name="recognise">{{ wish.recognise or '' }}</textarea>
   {% if wish.photo %}<div class="photos"><figure><img src="{{ url_for('image', name=wish.photo|thumb) }}" alt="Cover"></figure></div>{% endif %}
@@ -61,6 +65,22 @@
   <div class="actions"><button type="submit">Save</button>
     <a class="button secondary" href="{{ url_for('wish_page', code=editing) if editing else url_for('wishlist_page') }}">Cancel</a></div>
 </form>
+<script>
+  // A box set has a list of books, and no series, format or printing of its own.
+  // Something already filled in there stays in sight, so nothing is saved unseen.
+  (function () {
+    var tick = document.getElementById('is_set'), find = document.getElementById('find-is-set');
+    function show() {
+      document.getElementById('set-only').hidden = !tick.checked && !document.getElementById('contents').value.trim();
+      document.querySelectorAll('.book-only').forEach(function (part) {
+        part.hidden = tick.checked && ![].some.call(part.querySelectorAll('input, select'), function (f) { return f.value.trim(); });
+      });
+      if (find) find.value = tick.checked ? 1 : 0;
+    }
+    tick.addEventListener('change', show);
+    show();
+  })();
+</script>
 <script id="hints" type="application/json">{{ hints|tojson }}</script>
 {% include "_pick.js.html" %}
 {% include "_paste.js.html" %}

@@ -19,6 +19,7 @@
   <a class="card" href="{{ url_for('wish_page', code=w.wish_code) }}">
     {% if w.photo %}<img src="{{ url_for('image', name=w.photo|thumb) }}" alt="" loading="lazy">{% else %}<div class="noimg"></div>{% endif %}
     <div class="t">{{ w.title }}</div>
+    {% if w.is_set %}<div class="a">Box set{% if w.contents %} · {{ w.contents|length }} book{{ "s" if w.contents|length != 1 }}{% endif %}</div>{% endif %}
     <div class="a">{{ w.authors|join(", ") }}</div>
     {% if w.publisher_series or w.story_series %}<div class="a">{% if w.publisher_series %}{{ w.publisher_series }}{% if w.publisher_number %} #{{ w.publisher_number }}{% endif %}{% else %}{{ w.story_series }}{% if w.story_number %} #{{ w.story_number }}{% endif %}{% endif %}</div>{% endif %}
     <div class="a">{{ "This edition only" if w.exact else "Any edition" }}</div>

@@ -1,9 +1,9 @@
 {% macro price(amount, currency) %}{{ {"GBP": "£", "EUR": "€", "USD": "$"}.get(currency, currency ~ " ") }}{{ "%.2f"|format(amount) }}{% endmacro %}
 {% macro hold(o) %}<span class="hold{% if o.hold_over %} over{% endif %}">{% if o.hold_over %}Hold ended {{ o.hold_until }}{% else %}On hold{% if o.hold_until %} until {{ o.hold_until }}{% endif %}{% endif %}</span>{% endmacro %}
-{% macro offer_fields(offer, online, conditions, today) %}
+{% macro offer_fields(offer, online, conditions, today, is_set=False) %}
   <input type="hidden" name="online" value="{{ 1 if online else 0 }}">
   {% if online %}
-  <label>Link to the book's own page in the shop *
+  <label>Link to the {{ "box set" if is_set else "book" }}'s own page in the shop *
     <input name="url" type="text" inputmode="url" autocomplete="off" required placeholder="https://www.waterstones.com/book/…" value="{{ offer.url or '' }}"></label>
   <div class="row">
     <div><label>Shop (empty: named after the website)</label><input name="shop" data-suggest="shops" autocomplete="off" aria-label="Shop" value="{{ offer.shop or '' }}"></div>

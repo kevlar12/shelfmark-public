@@ -7,7 +7,7 @@ from test_web import ISBN, client, fake_lookup_client, files, photo, save  # noq
 
 from shelfmark.config import get_paths
 from shelfmark.core import db, login, wishlist
-from shelfmark.core.catalogue import BookInput, save_book
+from shelfmark.core.catalogue import BookInput, SetInput, save_book, save_set
 from shelfmark.core.wishlist import OfferInput, WishInput, clean_url, load_wish, save_offer, save_wish, shop_name
 from shelfmark.web import create_app
 
@@ -234,7 +234,7 @@ def test_editing_wishes_offers_and_shops(client):  # noqa: F811
     assert "Ubik 2" in get(client, "/wishlist") and "Ordered" in get(client, "/wishlist")
     assert client.post("/wishlist/W0001/edit", data={"title": " "}).status_code == 400
 
-    assert "1 book<" in get(client, "/shops")
+    assert "1 on the wishlist<" in get(client, "/shops")
     assert client.post("/shops/1/edit", data={"name": ""}).status_code == 400
     client.post("/shops/1/edit", data={"name": "V&R", "notes": "Closed Mondays"})
     assert "V&amp;R" in get(client, "/wishlist?shop=1") and "Closed Mondays" in get(client, "/wishlist?shop=1")
@@ -293,3 +293,94 @@ def test_the_library_does_not_count_wishes(full, tmp_path):
     client = create_app(tmp_path, lookup_client=fake_lookup_client()).test_client()  # noqa: F811
     assert "No books yet" in get(client, "/") and "Banks" not in get(client, "/authors")
     assert "Consider" not in get(client, "/export/download")
+
+
+# ---------------------------------------------------------------- box sets
+
+SET_ISBN = "9780306406157"
+
+
+@pytest.fixture
+def boxed(env):
+    conn, paths = env
+    code = save_wish(conn, paths, WishInput(
+        title="Culture Box", authors=["Iain M. Banks"], exact=True, isbn13=SET_ISBN, publisher="Orbit",
+        publication_year=2012, is_set=True, contents=["Consider Phlebas", "The Player of Games"]), photo())
+    save_offer(conn, paths, code, OfferInput(url=LINK, price=45))
+    return conn, paths, code
+
+
+def start_set(client, code, **data):
+    return client.post("/add", data={"front": (io.BytesIO(photo()), "case.jpg"), "wish": code, **data},
+                       content_type="multipart/form-data")
+
+
+def test_a_box_set_on_the_wishlist(boxed, tmp_path):
+    conn, paths, code = boxed
+    login.set_password(paths, "a long password")
+    visitor = create_app(tmp_path, lookup_client=fake_lookup_client()).test_client()
+    page = get(visitor, "/wishlist")
+    assert "Box set · 2 books" in page and "Culture Box" in page
+    page = get(visitor, f"/wishlist/{code}")
+    assert "Books in it" in page and "<li>The Player of Games</li>" in page and "Got it" not in page
+    assert [w["wish_code"] for w in wishlist.list_wishes(conn, "player games")] == [code]
+    assert [w["wish_code"] for w in wishlist.list_wishes(conn, "box set")] == [code]
+
+
+def test_the_form_for_a_box_set(env, tmp_path):
+    conn, paths = env
+    save_set(conn, paths, SetInput(title="Mine", isbn13=SET_ISBN))
+    client = create_app(tmp_path, lookup_client=fake_lookup_client()).test_client()  # noqa: F811
+    ticked = 'id="is_set" value="1" checked'
+    assert ticked not in get(client, "/wishlist/add")
+    page = client.post("/wishlist/add", data={"find": "1", "find_isbn": SET_ISBN, "is_set": "1"}).get_data(as_text=True)
+    assert ticked in page and "already have a box set with this ISBN: Mine (S0001)" in page
+    r = client.post("/wishlist/add", data={"title": "New box", "is_set": "1", "contents": "One\n\n Two "})
+    wish = load_wish(conn, "W0001")
+    assert r.status_code == 302 and wish["is_set"] is True and wish["contents"] == ["One", "Two"]
+    page = get(client, "/wishlist/W0001/edit")
+    assert ticked in page and "One\nTwo</textarea>" in page
+    client.post("/wishlist/W0001/edit", data={"title": "New box"})
+    assert load_wish(conn, "W0001")["is_set"] is False
+
+
+def test_got_a_box_set(boxed, tmp_path):
+    conn, paths, code = boxed
+    client = create_app(tmp_path, lookup_client=fake_lookup_client()).test_client()  # noqa: F811
+    page = get(client, f"/add?wish={code}&offer=1")
+    assert "Add a box set" in page and "only the front is needed" in page and "Back *" not in " ".join(page.split())
+    assert client.post("/add", data={"wish": code}, content_type="multipart/form-data").status_code == 400
+    page = start_set(client, code, offer="1").get_data(as_text=True)
+    assert "Check and complete the box set" in page and f'name="wish" value="{code}"' in page
+    for value in ("Culture Box", "Orbit", "2012", SET_ISBN):
+        assert f'value="{value}"' in page, value
+    assert "Bought from Waterstones for 45.00 GBP on " in page and "- The Player of Games" in page
+    assert load_wish(conn, code)                                  # still there until the set is saved
+    token = page.split('name="token" value="')[1].split('"')[0]
+    r = client.post("/set/save", data={"token": token, "title": "", "wish": code})
+    assert r.status_code == 400 and f'name="wish" value="{code}"' in r.get_data(as_text=True)
+    r = client.post("/set/save", data={"token": token, "title": "Culture Box", "wish": code})
+    assert r.headers["Location"].endswith("/set/S0001") and "taken off the wishlist" in get(client, "/set/S0001")
+    assert load_wish(conn, code) is None and not (paths.images / code).exists()
+
+
+def test_got_a_box_set_with_another_isbn(boxed, tmp_path):
+    conn, paths, code = boxed
+    client = create_app(tmp_path, lookup_client=fake_lookup_client()).test_client()  # noqa: F811
+    page = start_set(client, code, isbn=ISBN).get_data(as_text=True)
+    assert "This is not the ISBN on your wishlist" in page and 'value="2012"' not in page
+
+
+def test_an_older_wishlist_is_all_books(tmp_path, monkeypatch):
+    paths = get_paths(tmp_path)
+    paths.ensure_folders()
+    every = db.available_migrations()
+    conn = db.connect(paths.db)
+    monkeypatch.setattr(db, "available_migrations", lambda: every[:15])
+    db.migrate(conn)
+    conn.execute("INSERT INTO wish (wish_code, title) VALUES ('W0001', 'Old')")
+    conn.commit()
+    monkeypatch.setattr(db, "available_migrations", lambda: every)
+    assert db.migrate(conn) == ["0016_trash_sets.sql", "0017_wish_sets.sql"]
+    wish = load_wish(conn, "W0001")
+    assert (wish["title"], wish["is_set"], wish["contents"]) == ("Old", False, [])

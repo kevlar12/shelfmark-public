@@ -1131,9 +1131,11 @@ class SetInput:
     notes: str | None = None
 
 
-def _next_set_code(conn: sqlite3.Connection) -> str:
-    last = conn.execute("SELECT max(set_id) FROM box_set").fetchone()[0] or 0
-    return f"S{last + 1:04d}"
+def _next_set(conn: sqlite3.Connection) -> tuple[int, str]:
+    """The next set's id and code. A set in the recycle bin keeps its own, to come back to."""
+    last = conn.execute("SELECT max(set_id) FROM (SELECT set_id FROM box_set UNION ALL "
+                        "SELECT set_id FROM trash_set)").fetchone()[0] or 0
+    return last + 1, f"S{last + 1:04d}"
 
 
 def _set_id(conn, set_code: str) -> int:
@@ -1151,11 +1153,11 @@ def save_set(conn: sqlite3.Connection, paths: Paths, box: SetInput,
     written: list[Path] = []
     try:
         with conn:
-            code = _next_set_code(conn)
-            set_id = conn.execute(
-                f"INSERT INTO box_set (set_code, {', '.join(SET_FIELDS)}) "
-                f"VALUES (?, {', '.join('?' * len(SET_FIELDS))})",
-                (code, *[getattr(box, n) or None for n in SET_FIELDS])).lastrowid
+            set_id, code = _next_set(conn)
+            conn.execute(
+                f"INSERT INTO box_set (set_id, set_code, {', '.join(SET_FIELDS)}) "
+                f"VALUES (?, ?, {', '.join('?' * len(SET_FIELDS))})",
+                (set_id, code, *[getattr(box, n) or None for n in SET_FIELDS]))
             _attach(conn, set_id, members or [])
             written = _save_photos(conn, paths, set_id, code, uploads or {}, owner="set_id")
         return code
@@ -1173,19 +1175,6 @@ def update_set(conn: sqlite3.Connection, paths: Paths, set_code: str, box: SetIn
                      "updated_at = datetime('now') WHERE set_id = ?",
                      (*[getattr(box, n) or None for n in SET_FIELDS], set_id))
         _save_photos(conn, paths, set_id, set_code, uploads or {}, owner="set_id")
-
-
-def delete_set(conn: sqlite3.Connection, paths: Paths, set_code: str) -> None:
-    """Remove a box set and its photos. Its books stay in the catalogue, out of any set."""
-    set_id = _set_id(conn, set_code)
-    with conn:
-        # Books keep the set's location, so they don't seem to vanish from their shelf.
-        conn.execute("UPDATE copy SET place = coalesce((SELECT place FROM box_set WHERE set_id = ?), place), "
-                     "location = coalesce((SELECT location FROM box_set WHERE set_id = ?), location), "
-                     "set_id = NULL, set_position = NULL WHERE set_id = ?", (set_id, set_id, set_id))
-        conn.execute("DELETE FROM image WHERE set_id = ?", (set_id,))
-        conn.execute("DELETE FROM box_set WHERE set_id = ?", (set_id,))
-    shutil.rmtree(paths.images / set_code, ignore_errors=True)
 
 
 def _attach(conn, set_id: int, copy_codes: list[str]) -> int:
@@ -1241,6 +1230,11 @@ def load_set(conn: sqlite3.Connection, set_code: str) -> dict | None:
         "FROM copy c JOIN edition e USING (edition_id) WHERE c.set_id = ? "
         "ORDER BY c.set_position IS NULL, c.set_position, c.copy_id", (box["set_id"],))]
     return box
+
+
+def sets_with_isbn(conn: sqlite3.Connection, isbn13: str | None) -> list[dict]:
+    return [dict(r) for r in conn.execute("SELECT set_code, title FROM box_set WHERE isbn13 = ? ORDER BY set_id",
+                                          (isbn13,))] if isbn13 else []
 
 
 def list_sets(conn: sqlite3.Connection, q: str | None = None) -> list[dict]:

@@ -11,13 +11,15 @@ At the top of every page:
 
 - **ShelfMark**: your library, all your books.
 - **Series**, **Authors**, **Sets**: lists of each.
-- **Wishlist**: books you want.
+- **Wishlist**: books and box sets you want.
 - **+ Add book**, or **Sign in** if ShelfMark has an admin password and you haven't typed it on
   this device. Without signing in you can look at everything and export it, but not change it.
   **Sign out** is at the bottom of every page.
 
+On a phone, press **☰ ShelfMark** to open a menu with these. Your library is **Library** there.
+
 **Light or dark.** The button at the top of every page, beside **+ Add book**, switches between
-*Auto*, *Light* and *Dark*. Auto follows your phone or computer. Each device remembers its own choice.
+*Auto*, *Light* and *Dark*. On a phone it is a small disc: half full, empty or full. Auto follows your phone or computer. Each device remembers its own choice.
 
 ## Adding a book
 
@@ -96,12 +98,17 @@ on the Add book page and photograph the case. Then, on the set's page, either
 **Log a new book into this set** or attach books you already have. A set's place and shelf
 are its books' place and shelf.
 
+**Delete set** moves the set to the recycle bin. Its books stay in the library. **Restore** brings the
+set back with its photos, and puts its books back in it.
+
 ![A box set](screenshots/set.png)
 
 ## Wishlist
 
-**Wishlist** is for books you want but don't own yet. Press **+ Add to wishlist**. Type the ISBN
+**Wishlist** is for books and box sets you want but don't own yet. Press **+ Add to wishlist**. Type the ISBN
 and press **Look up**, or fill in the form by hand. Only the title is needed.
+
+**A box set?** Tick **This is a box set**. You can then list the books in it, one per line.
 
 **The cover** can come from a shop's page: right-click the picture there (on a phone, press and hold),
 choose **Copy image**, then paste it on the form. On a computer you can also drag it in. Leave it out
@@ -121,9 +128,10 @@ ShelfMark remembers each shop. **Shops** lists them, and shows which books you w
 
 **When you have the book**, press **Got it**, or **Got it here** next to the shop. Photograph the book
 as usual; the form is filled in from the wishlist. Once you save, the book is in your library and off
-the wishlist.
+the wishlist. For a box set, photograph the case. The shop, the price and the list of books go in the set's
+notes, and you add its books from the set's page.
 
-**What visitors see** without signing in: the books, which edition, and the online links with their
+**What visitors see** without signing in: the books, which edition, what is in a box set, and the online links with their
 prices. Bookshops, holds, priority, status, the most you'd pay and your notes are only for you.
 
 ## Several books at once

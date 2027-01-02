@@ -1,11 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Recycle bin · ShelfMark{% endblock %}
 {% block content %}
-<h1>Recycle bin <span class="muted">({{ items|length }})</span></h1>
-{% if not items %}<p class="muted">The recycle bin is empty.</p>
+<h1>Recycle bin <span class="muted">({{ items|length + sets|length }})</span></h1>
+{% set total = items|length + sets|length %}{% if not total %}<p class="muted">The recycle bin is empty.</p>
 {% else %}
-<p class="muted">Deleted books stay here for {{ keep_days }} days, then they and their photos are removed for good.</p>
+<p class="muted">Deleted books and box sets stay here for {{ keep_days }} days, then they and their photos are removed for good.</p>
 <ul class="members">
+  {% for s in sets %}
+  <li>
+    {% if s.front %}<img src="{{ url_for('image', name=s.front|thumb) }}" alt="" loading="lazy">{% else %}<span class="noimg"></span>{% endif %}
+    <span class="grow">{{ s.title }} <span class="tag">Box set</span><br><span class="muted">{{ s.set_code }} · {{ s.days_left }} day{{ "s" if s.days_left != 1 }} left</span></span>
+    <form method="post" action="{{ url_for('bin_restore_set', code=s.set_code) }}"><button class="small" type="submit">Restore</button></form>
+    <form method="post" action="{{ url_for('bin_delete') }}" data-confirm="Delete the box set “{{ s.title }}” ({{ s.set_code }}) and its photos for good? Its books are not deleted. This cannot be undone." data-ok="Delete for good">
+      <input type="hidden" name="set" value="{{ s.set_code }}"><button class="secondary small" type="submit">Delete for good</button></form>
+  </li>
+  {% endfor %}
   {% for b in items %}
   <li>
     {% if b.front %}<img src="{{ url_for('image', name=b.front|thumb) }}" alt="" loading="lazy">{% else %}<span class="noimg"></span>{% endif %}
@@ -17,14 +26,16 @@
   {% endfor %}
 </ul>
 <div class="actions">
-  {% if items|length > 1 %}
+  {% if total > 1 %}
   <form method="post" action="{{ url_for('bin_restore_all') }}">
     {% for b in items %}<input type="hidden" name="code" value="{{ b.copy_code }}">{% endfor %}
-    <button type="submit">Restore all {{ items|length }}</button>
+    {% for s in sets %}<input type="hidden" name="set" value="{{ s.set_code }}">{% endfor %}
+    <button type="submit">Restore all {{ total }}</button>
   </form>
   {% endif %}
   <form method="post" action="{{ url_for('bin_delete') }}" data-confirm="Delete everything in the recycle bin for good? This cannot be undone." data-ok="Empty the bin">
     {% for b in items %}<input type="hidden" name="code" value="{{ b.copy_code }}">{% endfor %}
+    {% for s in sets %}<input type="hidden" name="set" value="{{ s.set_code }}">{% endfor %}
     <button class="danger" type="submit">Empty the recycle bin</button>
   </form>
 </div>

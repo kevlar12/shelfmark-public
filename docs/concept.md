@@ -115,26 +115,32 @@ Nightly, to Dropbox, encrypted: `scripts/cloud-backup.py` (optional; see docs/in
 | 10 Everyday use ✓ | Place › shelf, loans, read flag (also across copies of the same book), browsing between books, photo viewer, list searches, range selection. |
 | 11 Public ✓ | Repository public under the MIT licence, with history rewritten to a private address and an account of how it was built. |
 
-### Next
+### Done since it went public
 
 | Step | Outcome |
 |---|---|
 | 12 Z39.50 in Python ✓ | A small client for PORBASE and NLS, with ISO 5426 conversion; no more `yaz`. Same records as yaz-client, checked on real books. |
 | 13 Portable version ✓ | Runs from a USB drive on Mac and Windows; phones join with a QR code and an access code; Stop saves a copy. Tested on both. |
-| 14 Installer and user guide | Launchers and `make-drive.sh` ✓. Still to do: a short user guide with screenshots from sample data. |
+| 14 Installer and user guide ✓ | `install.sh`, launchers and `make-drive.sh`; install and user guides with screenshots from the demo catalogue. |
 | 15 Cloud backup ✓ | `scripts/cloud-backup.py` uploads the catalogue and photos to Dropbox every night, encrypted with rclone crypt. 30 daily and 12 monthly copies; a restore command; a warning in the library when it stops working. |
 | 16 Sorting ✓ | Titles file without a leading article, by language; "Sort as" for exceptions, filled from PORBASE's markers. |
-| 17 Recycle bin ✓ | Deleted books can be restored for 30 days, with everything they had. |
-| 18 Wishlist ✓ | Books I want: which edition, links, shops and holds. "Got it" moves a book into the library. Box sets still to do. |
+| 17 Recycle bin ✓ | Deleted books and box sets can be restored for 30 days, with everything they had. |
+| 18 Wishlist ✓ | Books I want: which edition, links, shops and holds. "Got it" moves a book into the library. Box sets too. |
+| 19 Everyday use, part 2 ✓ | Admin login, collectible flag, editions that share an ISBN, duplicates, light and dark, a menu on phones. |
 
-### Later, or still to decide
+### Later
 
-- **Genres.** My own short list, with suggestions from Wikidata's genre property, then Open Library's subjects. Assigned per work, and per series for the gaps.
+ShelfMark does what I need, so it is parked after 0.4.0. If I pick it up again:
+
+- **0.5.0: comics and data quality.** Comics that belong to several series at once: crossovers may need more
+  than one story series, or reading-order lists; check the model before cataloguing DC. And a report of what
+  is missing or inconsistent across the catalogue.
+- **0.6.0: genres.** My own short list, with suggestions from Wikidata's genre property, then Open Library's subjects. Assigned per work, and per series for the gaps.
+
+Not planned for a version:
+
 - **Merging works** linked to the same Wikidata entry (Odisseia and The Odyssey become one work with two editions), and offering Wikidata's facts where they disagree.
-- **Comics.** Check the model before cataloguing DC: crossovers may need more than one story series, or reading-order lists.
 - **Sharing.** A read-only snapshot page for family (no server, private details left out), or the server itself, where visitors can browse and only the admin can change things (D42).
-- **Restore test.** Restore a backup onto a spare folder and check books and photos are all there.
-- **Data-quality report.** What is missing or inconsistent across the catalogue.
 
 ## 7. Lessons from the barcode pilot
 

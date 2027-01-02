@@ -90,13 +90,15 @@ def test_backs_up_encrypted_and_restores_everything(env, tmp_path, monkeypatch, 
     assert "correct horse" not in capsys.readouterr().out + (conf / "rclone.conf").read_text()
 
     trash.move(conn, "B000002")
+    catalogue.save_set(conn, paths, catalogue.SetInput(title="Box"), {"front": photo(tmp_path, "green")})
+    trash.move_set(conn, "S0001")
     backup.run()
     backup.restore(str(tmp_path / "back"), None)
-    assert "Restored 1 books and 2 of 2 photos" in capsys.readouterr().out
+    assert "Restored 1 books and 3 of 3 photos" in capsys.readouterr().out
     for photo_file in paths.images.rglob("*.jpg"):                   # the recycle bin's too
         assert (tmp_path / "back/images" / photo_file.relative_to(paths.images)).read_bytes() == photo_file.read_bytes()
     restored = db.connect(tmp_path / "back/shelfmark.db")
-    assert [b["title"] for b in catalogue.list_books(restored)] == ["Ubik"] and trash.count(restored) == 1
+    assert [b["title"] for b in catalogue.list_books(restored)] == ["Ubik"] and trash.count(restored) == 2
     restored.close()
     with pytest.raises(backup.Problem, match="isn't empty"):
         backup.restore(str(tmp_path / "back"), None)

@@ -61,7 +61,7 @@
 <div class="actions">
   <a class="button" href="{{ url_for('set_edit', code=box.set_code) }}">Edit set</a>
   <form method="post" action="{{ url_for('set_delete', code=box.set_code) }}"
-        data-confirm="Delete the box set “{{ box.title }}” ({{ box.set_code }}) and its photos? Its books stay in the library." data-ok="Delete set">
+        data-confirm="Move the box set “{{ box.title }}” ({{ box.set_code }}) to the recycle bin? Its books stay in the library. You can restore the set for {{ keep_days }} days." data-ok="Delete set">
     <button class="danger" type="submit">Delete set</button>
   </form>
 </div>

@@ -46,7 +46,7 @@ It is not unique, because publishers reuse ISBNs: two editions can share one, ea
 **The main record.** A physical book on my shelf.
 It holds everything that is mine alone: condition, signed, collectible, where and when I bought it, price, location and status.
 `copy_code` (for example `B000123`) is a stable, human-readable id.
-It names the photo folder, and it could go on a small label inside the book.
+It names the photo folder.
 Two copies of the same edition are two rows.
 
 ### Box set
@@ -56,7 +56,7 @@ photos (in `images/S0001/`), ISBN (the set's own, if printed) and notes.
 Each copy can belong to one set, at `set_position` 1, 2, 3…
 **The set's location is the location of every book in it**: moving the case moves the books.
 A book in a set keeps its own series, so *The Two Towers* is in the set and in *The Lord of the Rings* #2.
-A set can be logged empty and filled later. Deleting a set keeps its books.
+A set can be logged empty and filled later. Deleting a set moves it to the recycle bin and keeps its books.
 
 Trade-off: a set's details are not shared between owners of the same set, so two copies of one box set
 would mean typing its details twice. Unlikely enough not to model.
@@ -70,6 +70,7 @@ Photos are stored upright, as JPEG, at most 2000 px, with all EXIF removed (deci
 The recycle bin: a deleted copy, for 30 days. `data_json` holds its rows from `copy`, `image` and `isbn_capture`,
 and the place of its box set, so it can be put back as it was. Its edition and work stay in their tables, and its
 photos stay in its folder. Its code is not given to another book while it is there (decision D39).
+`trash_set` is the same for a box set: its rows from `box_set` and `image`, and which books were in it.
 
 ### Series and series entry
 There are two kinds of series, because they attach at different levels:
@@ -85,7 +86,7 @@ There are two kinds of series, because they attach at different levels:
 - A book can be in one series of each kind, both optional. The form has a box for each.
 
 ### Wish, offer and shop
-A book I want, not one I own (decision D44). A `wish` holds the book and edition as typed, with a code
+A book or box set I want, not one I own (decision D44). A `wish` holds the book and edition as typed, with a code
 (`W0001`) that names its photo folder. An `offer` is somewhere to get it: a product page if it has a `url`,
 otherwise a copy seen in a `shop`, perhaps on hold. They have no links to the tables above.
 

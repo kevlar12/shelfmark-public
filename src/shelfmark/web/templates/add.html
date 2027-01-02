@@ -2,8 +2,9 @@
 {% from "_slot.html" import photo_slot %}
 {% block title %}Add a book · ShelfMark{% endblock %}
 {% block content %}
-<h1>{% if box %}Add a book to {{ box.title }}{% else %}Add a book{% endif %}</h1>
-<p class="muted">Take or choose a photo for each slot. Front and back are needed; the rest help.
+<h1>{% if box %}Add a book to {{ box.title }}{% else %}Add a {{ "box set" if wish and wish.is_set else "book" }}{% endif %}</h1>
+<p class="muted">{% if wish and wish.is_set %}Photograph the case: only the front is needed. You can add its books after.
+{% else %}Take or choose a photo for each slot. Front and back are needed; the rest help.{% endif %}
 A close-up of the barcode is the most reliable way to get the ISBN.</p>
 <form method="post" enctype="multipart/form-data" action="{{ url_for('add') }}">
   {% if wish %}<input type="hidden" name="wish" value="{{ wish.wish_code }}">

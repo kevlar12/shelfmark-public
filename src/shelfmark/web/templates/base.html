@@ -17,7 +17,8 @@
         show: function (t) {
           document.documentElement.dataset.theme = t === 'auto' ? (device.matches ? 'dark' : 'light') : t;
           var button = document.getElementById('theme');
-          if (button) { button.hidden = false; button.dataset.now = t; button.textContent = {auto: 'Auto', light: 'Light', dark: 'Dark'}[t]; }
+          if (button) { button.hidden = false; button.dataset.now = t; button.textContent = {auto: 'Auto', light: 'Light', dark: 'Dark'}[t];
+            button.setAttribute('aria-label', 'Colours: ' + button.textContent); }
         }
       };
       var again = function () { theme.show(theme.get()); };
@@ -95,6 +96,7 @@
     .same-isbn label.check { color: var(--ink); font-size: 1rem; align-items: flex-start; }
     .same-isbn label.check input { margin-top: .3rem; flex: none; }
     .same-isbn img { width: 3rem; border-radius: 3px; flex: none; }
+    .book-only[hidden] { display: none; }
     .members { list-style: none; padding: 0; margin: .5rem 0; }
     .members li { display: flex; gap: .6rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); }
     .members li .grow { flex: 1; }
@@ -133,12 +135,21 @@
     .pick label.chosen { border-color: var(--accent); background: var(--tint); }
     .pick input { display: none; }
     header nav { display: flex; flex-wrap: wrap; gap: .9rem; }
-    @media (max-width: 480px) {
-      header { gap: .5rem .8rem; }
-      header nav { gap: .7rem; }
-      header .wide { display: none; }
-    }
     header nav a { font-weight: 400; color: var(--muted); }
+    header #menu, header nav .narrow { display: none; }
+    /* On a phone the links are in a menu that opens under the bar, and the colours button is only its disc. */
+    @media (max-width: 600px) {
+      header { gap: 0 .6rem; }
+      header .wide { display: none; }
+      header #theme { font-size: 0; padding: .45rem .6rem; }
+      header #theme::before { font-size: 1.1rem; margin: 0; vertical-align: top; }
+      header #menu { display: flex; align-items: center; gap: .6rem; background: transparent; color: var(--ink); font-weight: 600; margin-left: -.5rem; padding: .5rem; }
+      header #menu svg { width: 1.3rem; height: 1.3rem; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+      header nav .narrow { display: block; }
+      header nav { display: none; order: 1; flex: 0 0 100%; flex-direction: column; gap: 0; margin-top: .6rem; }
+      header nav.open { display: flex; }
+      header nav a { padding: .75rem .2rem; border-top: 1px solid var(--line); color: var(--ink); }
+    }
     .search { display: flex; gap: .5rem; margin-bottom: .6rem; }
     .search input { flex: 1; }
     .search select { width: auto; }
@@ -202,8 +213,9 @@
 </head>
 <body>
   <header>
-    <a href="{{ url_for('library') }}">ShelfMark</a>
-    {% if not locked %}<nav><a href="{{ url_for('series_index') }}">Series</a> <a href="{{ url_for('authors_index') }}">Authors</a> <a href="{{ url_for('sets_index') }}">Sets</a> <a href="{{ url_for('wishlist_page') }}">Wishlist</a>{% if portable_local %} <a href="{{ url_for('portable_start') }}">Start page</a>{% endif %}</nav>
+    <a {% if not locked %}class="wide" {% endif %}href="{{ url_for('library') }}">ShelfMark</a>
+    {% if not locked %}<button type="button" id="menu" aria-expanded="false" aria-controls="nav" aria-label="ShelfMark menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16M2 10h16M2 16h16"/></svg>ShelfMark</button>
+    <nav id="nav"><a class="narrow" href="{{ url_for('library') }}">Library</a> <a href="{{ url_for('series_index') }}">Series</a> <a href="{{ url_for('authors_index') }}">Authors</a> <a href="{{ url_for('sets_index') }}">Sets</a> <a href="{{ url_for('wishlist_page') }}">Wishlist</a>{% if portable_local %} <a href="{{ url_for('portable_start') }}">Start page</a>{% endif %}</nav>
     {% endif %}<span class="right">
     <button type="button" id="theme" title="Colours: auto follows your device" hidden></button>
     {% if not locked %}{% if can_edit %}<a class="add-book" href="{{ url_for('add') }}" aria-label="Add book">+ Add<span class="wide"> book</span></a>
@@ -220,6 +232,17 @@
     document.getElementById('theme').addEventListener('click', function () {
       theme.set({auto: 'light', light: 'dark', dark: 'auto'}[this.dataset.now]);
     });
+    (function () {                                // the menu on a phone
+      var button = document.getElementById('menu'), nav = document.getElementById('nav');
+      if (!button) return;
+      function open(yes) { nav.classList.toggle('open', yes); button.setAttribute('aria-expanded', yes); }
+      button.addEventListener('click', function () { open(!nav.classList.contains('open')); });
+      document.addEventListener('click', function (e) { if (!e.target.closest('header')) open(false); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && nav.classList.contains('open')) { open(false); button.focus(); }
+      });
+      window.addEventListener('pageshow', function () { open(false); });       // came back with the Back button
+    })();
   </script>
   <dialog class="ask" id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
     <strong id="ask-title">ShelfMark</strong>

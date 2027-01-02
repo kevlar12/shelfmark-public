@@ -1,7 +1,7 @@
-"""The wishlist: books I want, which edition, and where to get them.
+"""The wishlist: books and box sets I want, which edition, and where to get them.
 
-A wish is not a book in the catalogue. It has its own tables, and becomes a book only
-through the add form ("Got it"), which `book_values` pre-fills.
+A wish is not a book in the catalogue. It has its own tables, and becomes a book or a box set
+only through the add form ("Got it"), which `book_values` or `set_values` pre-fills.
 Visitors see the book, its edition and its online links; `public` is what keeps the rest
 (holds, shops, prices I would pay, notes) from them.
 """
@@ -20,13 +20,15 @@ from shelfmark.core import photos as photo_tools
 from shelfmark.core.db import fold
 
 PEOPLE = ("authors", "translators", "illustrators")
+LISTS = PEOPLE + ("contents",)             # kept one per line
 PRIORITIES = ("high", "normal", "someday")
 STATUSES = ("wanted", "ordered")
 
 # What a visitor may see. Anything not named here is private, also when a field is added later.
 PUBLIC_WISH = ("wish_code", "title", "subtitle", "authors", "translators", "illustrators", "language",
                "story_series", "story_number", "exact", "isbn13", "publisher", "publication_year", "format",
-               "edition_statement", "printing", "publisher_series", "publisher_number", "recognise", "photo")
+               "edition_statement", "printing", "publisher_series", "publisher_number", "recognise", "photo",
+               "is_set", "contents")
 PUBLIC_OFFER = ("shop", "url", "price", "currency", "seen_on")
 
 # Shops known by their web address. Others are named after it.
@@ -61,6 +63,8 @@ class WishInput:
     max_price: float | None = None
     currency: str = "GBP"
     notes: str | None = None
+    is_set: bool = False
+    contents: list[str] = field(default_factory=list)     # of a box set: the titles in it
 
 
 @dataclass
@@ -185,9 +189,9 @@ def save_wish(conn: sqlite3.Connection, paths: Paths, wish: WishInput, cover: by
 
 def _unpack(row: sqlite3.Row) -> dict:
     wish = dict(row)
-    for name in PEOPLE:
+    for name in LISTS:
         wish[name] = (wish[name] or "").splitlines()
-    wish["exact"] = bool(wish["exact"])
+    wish["exact"], wish["is_set"] = bool(wish["exact"]), bool(wish["is_set"])
     return wish
 
 
@@ -237,7 +241,8 @@ def list_wishes(conn: sqlite3.Connection, q: str | None = None, shop_id: int | N
 
     def text(w):
         return fold(" ".join([w["title"], w["subtitle"] or "", *w["authors"], w["story_series"] or "",
-                              w["publisher_series"] or "", w["publisher"] or "", w["isbn13"] or ""]))
+                              w["publisher_series"] or "", w["publisher"] or "", w["isbn13"] or "",
+                              *w["contents"], "box set" if w["is_set"] else ""]))
     words = fold(q).split()
     wishes = [w for w in wishes if all(word in text(w) for word in words)]
 
@@ -336,7 +341,7 @@ def delete_offer(conn: sqlite3.Connection, paths: Paths, code: str, offer_id: in
 # ---------------------------------------------------------------- shops
 
 def list_shops(conn: sqlite3.Connection) -> list[dict]:
-    """Every shop, with how many wished-for books it has."""
+    """Every shop, with how many wishes it has."""
     return [dict(r) for r in conn.execute(
         "SELECT s.*, (SELECT count(DISTINCT wish_id) FROM offer o WHERE o.shop_id = s.shop_id) AS wishes "
         "FROM shop s ORDER BY fold(s.name)")]
@@ -395,3 +400,20 @@ def book_values(wish: dict, found: dict, isbn13: str | None, offer: dict | None 
                 out[ours] = offer[theirs]
     out["acquired_date"] = date.today().isoformat()
     return out
+
+
+def set_values(wish: dict, found: dict, isbn13: str | None, offer: dict | None = None) -> dict:
+    """What the wishlist adds to the box set form, like `book_values` for a book.
+
+    A box set has no fields for its shop and price, and its books are added one by one afterwards.
+    So those go in its notes, where I can change them before saving.
+    """
+    values = book_values(wish, found, isbn13, offer)
+    out = {n: values[n] for n in ("title", "subtitle", "publisher", "publication_year") if n in values}
+    bought = [f"from {offer['shop']}"] if offer else []
+    if offer and offer["price"] is not None:
+        bought.append(f"for {offer['price']:.2f} {offer['currency']}")
+    lines = [f"Bought {' '.join([*bought, 'on ' + values['acquired_date']])}."]
+    if wish["contents"]:
+        lines += ["Books in it:", *(f"- {title}" for title in wish["contents"])]
+    return out | {"notes": "\n".join(lines)}

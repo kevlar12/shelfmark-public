@@ -8,7 +8,7 @@ from PIL import Image
 from shelfmark.config import get_paths
 from shelfmark.core import db, trash
 from shelfmark.core.catalogue import (BatchChange, BookInput, SetInput, Upload, attach_to_set, batch_update,
-                                      delete_set, detach_from_set, edit_series, list_books, list_series,
+                                      detach_from_set, edit_series, list_books, list_series,
                                       list_sets, load_book, load_set, reorder_set, save_book, save_set,
                                       update_set)
 from shelfmark.web import create_app
@@ -61,7 +61,8 @@ def test_upgrade_from_version_2_keeps_photos(tmp_path):
                                    "0007_synopsis_and_about.sql", "0008_place_loans_read.sql",
                                    "0009_work_wikidata.sql", "0010_edition_wikidata.sql",
                                    "0011_sort_title.sql", "0012_trash.sql", "0013_collectible.sql",
-                                   "0014_shared_isbn.sql", "0015_wishlist.sql"]
+                                   "0014_shared_isbn.sql", "0015_wishlist.sql",
+                                   "0016_trash_sets.sql", "0017_wish_sets.sql"]
     assert [tuple(r) for r in conn.execute("SELECT copy_id, set_id, view, path FROM image")] == \
         [(copy, None, "front", "B000001/front.jpg")]
     assert load_book(conn, "B000001")["photos"] == {"front": "B000001/front.jpg"}
@@ -181,7 +182,8 @@ def test_detach_and_delete_keep_books_and_location(env):
     detach_from_set(conn, code, hobbit)
     assert load_book(conn, hobbit)["set_code"] is None
     assert load_book(conn, hobbit)["location"] == "Study"
-    delete_set(conn, paths, code)
+    trash.move_set(conn, code)
+    trash.purge_sets(conn, paths, [code])
     assert load_set(conn, code) is None and list_sets(conn) == []
     assert load_book(conn, fotr)["location"] == "Study"
     assert not (paths.images / code).exists()

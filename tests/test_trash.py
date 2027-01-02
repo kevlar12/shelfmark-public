@@ -8,7 +8,7 @@ from PIL import Image
 
 from shelfmark.config import get_paths
 from shelfmark.core import blurbs, db, people, trash
-from shelfmark.core.catalogue import (BookInput, SetInput, Upload, book_input_from, delete_set, list_authors,
+from shelfmark.core.catalogue import (BookInput, SetInput, Upload, book_input_from, list_authors,
                                       list_books, list_series, load_book, load_set, prune_orphans, save_book,
                                       save_set, update_book)
 from shelfmark.web import create_app
@@ -115,7 +115,8 @@ def test_restoring_into_a_set_that_changed(env):
     conn.execute("UPDATE trash SET data_json = replace(data_json, '\"created_at\": \"' || "
                  "json_extract(data_json, '$.set.created_at') || '\", \"place\"', '\"created_at\": \"2020-01-01 00:00:00\", \"place\"')")
     conn.commit()
-    delete_set(conn, paths, box)
+    trash.move_set(conn, box)
+    trash.purge_sets(conn, paths, [box])
     assert save_set(conn, paths, SetInput(title="Another"), members=[c]) == box     # same id, another set
     trash.restore(conn, a)
     book = load_book(conn, a)
@@ -246,3 +247,104 @@ def test_deleting_and_restoring_several(env, tmp_path):
     for back, to in (("/?q=x", "/?q=x"), ("//evil.example", "/"), ("https://evil.example", "/")):
         assert client.post("/delete-selected", data={"back": back}).headers["Location"] == to
     assert client.get("/delete-selected").status_code == 405
+
+
+# ---------------------------------------------------------------- box sets
+
+def boxed(conn, paths, **extra):
+    """A set of three books, each with a shelf of its own from before."""
+    books = [save_book(conn, paths, BookInput(title=t, place="Old", location=f"Shelf {t}")) for t in "ABC"]
+    box = save_set(conn, paths, SetInput(**{"title": "Box", "isbn13": ISBN, "notes": "Gift", "location": "Hall", **extra}),
+                   {"front": Upload(jpeg()), "spine": Upload(jpeg("red"))}, books)
+    return box, books
+
+
+def members(conn, box):
+    return [(b["copy_code"], b["set_position"]) for b in load_set(conn, box)["books"]]
+
+
+def test_restoring_a_set_brings_back_every_row_and_photo(env):
+    conn, paths = env
+    box, (a, b, c) = boxed(conn, paths)
+    before = dump(conn)
+    assert trash.move_set(conn, box) == "Box"
+    assert load_set(conn, box) is None and trash.count(conn) == 1
+    assert (paths.images / box / "front.jpg").exists()
+    book = load_book(conn, a)
+    assert (book["set_code"], book["place"], book["location"]) == (None, "Old", "Hall")
+    assert trash.restore_set(conn, box) == "Box"
+    assert dump(conn) == before and trash.count(conn) == 0
+    with pytest.raises(KeyError):
+        trash.restore_set(conn, box)
+    with pytest.raises(KeyError):
+        trash.move_set(conn, "S0099")
+
+
+def test_restoring_a_set_leaves_books_that_moved_on(env):
+    conn, paths = env
+    box, (a, b, c) = boxed(conn, paths)
+    trash.move_set(conn, box)
+    other = save_set(conn, paths, SetInput(title="Other"), members=[a])
+    assert other == "S0002"                                       # the code in the bin is not given away
+    conn.execute("UPDATE copy SET location = 'New shelf' WHERE copy_code = ?", (b,))
+    conn.commit()
+    trash.move(conn, c)
+    trash.purge(conn, paths, [c])
+    new = save_book(conn, paths, BookInput(title="New"))
+    assert new == c                                               # the code of a book gone for good
+    conn.execute("UPDATE copy SET created_at = '2040-01-01 00:00:00' WHERE copy_code = ?", (new,))
+    conn.commit()
+    trash.restore_set(conn, box)
+    assert members(conn, box) == [(b, 2)] and [x for x, _ in members(conn, other)] == [a]
+    assert conn.execute("SELECT location FROM copy WHERE copy_code = ?", (b,)).fetchone()[0] == "New shelf"
+
+
+@pytest.mark.parametrize("set_first_in", [True, False])
+@pytest.mark.parametrize("set_first_out", [True, False])
+def test_a_set_and_its_book_both_deleted_in_any_order(env, set_first_in, set_first_out):
+    conn, paths = env
+    box, (a, b, c) = boxed(conn, paths)
+    before = dump(conn)
+    steps = [lambda: trash.move_set(conn, box), lambda: trash.move(conn, b)]
+    for step in steps if set_first_in else steps[::-1]:
+        step()
+    steps = [lambda: trash.restore_set(conn, box), lambda: trash.restore(conn, b)]
+    for step in steps if set_first_out else steps[::-1]:
+        step()
+    assert members(conn, box) == [(a, 1), (b, 2), (c, 3)]
+    assert dump(conn) == before and trash.count(conn) == 0
+
+
+def test_sets_expire_and_are_removed_for_good(env):
+    conn, paths = env
+    box, books = boxed(conn, paths)
+    trash.move_set(conn, box)
+    conn.execute("UPDATE trash_set SET deleted_at = datetime('now', '-29 days')")
+    conn.commit()
+    assert trash.purge_expired(conn, paths) == 0 and trash.sets(conn)[0]["days_left"] == 1
+    conn.execute("UPDATE trash_set SET deleted_at = datetime('now', '-30 days')")
+    conn.commit()
+    assert trash.purge_expired(conn, paths) == 1 and trash.sets(conn) == []
+    assert not (paths.images / box).exists() and len(list_books(conn)) == 3
+
+
+def test_sets_on_the_bin_page(env, tmp_path):
+    conn, paths = env
+    box, (a, b, c) = boxed(conn, paths)
+    client = create_app(tmp_path, lookup_client=object()).test_client()
+    post = lambda url, **data: client.post(url, data=data, follow_redirects=True).get_data(as_text=True)
+    page = post(f"/set/{box}/delete")
+    assert "Moved the box set “Box” to the" in page and "still in the library" in page
+    assert "Recycle bin (1)" in client.get("/").get_data(as_text=True)
+    page = client.get("/bin").get_data(as_text=True)
+    assert "Box set" in page and f"{box}/front.thumb.jpg" in page and "30 days left" in page and "Restore all" not in page
+    assert client.get(f"/images/{box}/front.jpg").status_code == 200
+    assert "Restored the box set “Box”." in post(f"/bin/set/{box}/restore") and len(members(conn, box)) == 3
+    assert client.post(f"/bin/set/{box}/restore").status_code == 404
+
+    post(f"/set/{box}/delete"), post(f"/book/{a}/delete")
+    assert "Restore all 2" in client.get("/bin").get_data(as_text=True)
+    assert "Restored 1 book and 1 box set." in post("/bin/restore", code=a, set=box) and len(members(conn, box)) == 3
+    post(f"/set/{box}/delete")
+    assert "Deleted 1 box set for good." in post("/bin/delete", set=box)
+    assert "The recycle bin is empty." in client.get("/bin").get_data(as_text=True) and len(list_books(conn)) == 3
